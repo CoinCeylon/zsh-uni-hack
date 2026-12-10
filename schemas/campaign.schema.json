@@ -2,18 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cybershield.exchange/schemas/campaign.schema.json",
   "title": "CyberShield Correlated Attack Campaign Schema",
-  "description": "Shared JSON schema for GNN-correlated attack campaigns, graph topology, and sector risk predictions across the AI Engine, Backend, and Frontend.",
+  "description": "Shared JSON schema for evidence-backed attack campaigns, graph topology, and experimental GNN scores across AI Engine, Backend, and Frontend.",
   "type": "object",
   "required": [
     "campaignId",
     "name",
     "primaryCategory",
     "confidenceScore",
-    "riskScore",
+    "confidenceState",
     "status",
     "firstSeen",
     "lastSeen",
-    "iocHashes"
+    "iocHashes",
+    "evidence"
   ],
   "properties": {
     "campaignId": {
@@ -43,13 +44,22 @@
       "type": "number",
       "minimum": 0,
       "maximum": 1,
-      "description": "GNN clustering confidence score (0.0 to 1.0)."
+      "description": "Transparent evidence-backed correlation confidence score (0.0 to 1.0)."
     },
-    "riskScore": {
+    "gnnExperimentalScore": {
       "type": "number",
       "minimum": 0,
       "maximum": 100,
-      "description": "Overall campaign severity/risk score (0-100)."
+      "description": "Optional experimental GNN cluster/severity score (0-100) shown alongside deterministic evidence."
+    },
+    "confidenceState": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "corroborated",
+        "validated"
+      ],
+      "description": "Campaign verification state derived from independent submissions and external threat intelligence."
     },
     "status": {
       "type": "string",
@@ -79,7 +89,44 @@
         "type": "string",
         "pattern": "^[a-fA-F0-9]{64}$"
       },
-      "description": "List of Cardano-anchored IOC SHA-256 hashes belonging to this campaign."
+      "description": "List of canonical IOC SHA-256 hashes belonging to this campaign."
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "relation",
+          "summary",
+          "weight"
+        ],
+        "properties": {
+          "relation": {
+            "type": "string",
+            "enum": [
+              "shared_asn",
+              "shared_ip",
+              "similar_domain",
+              "shared_certificate",
+              "external_feed_match",
+              "co_occurring_ttp"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Human-readable explanation of why indicators were linked."
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Explainable evidence justifying why the IOCs in this campaign are connected."
     },
     "targetedSectors": {
       "type": "array",
@@ -97,37 +144,6 @@
         ]
       },
       "description": "Sectors already observed as targets in this campaign."
-    },
-    "predictedNextSectors": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "sector",
-          "probability"
-        ],
-        "properties": {
-          "sector": {
-            "type": "string",
-            "enum": [
-              "banking",
-              "telecom",
-              "healthcare",
-              "government",
-              "energy",
-              "enterprise",
-              "other"
-            ]
-          },
-          "probability": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          }
-        },
-        "additionalProperties": false
-      },
-      "description": "GNN-predicted next sectors likely to be targeted by this campaign."
     },
     "mitreTechniques": {
       "type": "array",
@@ -170,10 +186,10 @@
               "label": {
                 "type": "string"
               },
-              "riskScore": {
+              "confidenceScore": {
                 "type": "number",
                 "minimum": 0,
-                "maximum": 100
+                "maximum": 1
               }
             },
             "additionalProperties": false
@@ -199,9 +215,11 @@
                 "type": "string",
                 "enum": [
                   "belongs_to",
-                  "shares_asn",
+                  "shared_asn",
+                  "shared_ip",
                   "similar_domain",
-                  "co_occurring",
+                  "shared_certificate",
+                  "external_feed_match",
                   "targets_sector"
                 ]
               },

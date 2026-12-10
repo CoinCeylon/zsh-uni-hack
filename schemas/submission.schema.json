@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cybershield.exchange/schemas/submission.schema.json",
+  "title": "CyberShield Verified Submission Schema",
+  "description": "Tracks contributor Midnight ZK proof verification, member-scoped nullifier, and backend orchestration state.",
+  "type": "object",
+  "required": [
+    "submissionId",
+    "iocHash",
+    "zkProof",
+    "zkNullifier",
+    "merkleRoot",
+    "verified",
+    "status",
+    "submittedAt"
+  ],
+  "properties": {
+    "submissionId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique internal ID for this submission workflow."
+    },
+    "iocHash": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "SHA-256 hash of the canonicalized IOC."
+    },
+    "zkProof": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Midnight zero-knowledge proof artifact (verified by Backend; never published as a public IOC field)."
+    },
+    "zkNullifier": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Domain-separated member-scoped nullifier: hash('CYBERSHIELD_SUBMISSION_V1', memberSecret, iocHash)."
+    },
+    "merkleRoot": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Consortium membership Merkle root against which the ZK proof was verified (enables revocation checks)."
+    },
+    "verified": {
+      "type": "boolean",
+      "description": "True if the Midnight ZK proof passed verification against the active membership root."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "RECEIVED",
+        "VALIDATED",
+        "PRIVACY_VERIFIED",
+        "CORRELATED",
+        "ANCHORED",
+        "PUBLISHED",
+        "REJECTED"
+      ],
+      "description": "Explicit backend workflow state."
+    },
+    "failureReason": {
+      "type": "string",
+      "description": "Populated if status is REJECTED or a downstream stage failed."
+    },
+    "submittedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp when the submission entered the backend."
+    }
+  },
+  "additionalProperties": false
+}

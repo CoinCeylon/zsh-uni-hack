@@ -4,7 +4,7 @@
 
 ## Responsibilities
 - Implement Aiken validator (`ioc_registry.ak`) on Cardano Preprod testnet.
-- Anchor IOC hashes, timestamps, ZK proof receipts, and contributor reputation state.
+- Anchor minimal, privacy-safe submission commitments (`ioc_commitment`, `category`, `time_window`, `zk_nullifier`) using independent UTxOs (avoiding single-UTxO contention) and a dedicated consortium relayer key (no contributor `submitter_pkh` on-chain).
 - Provide Lucid/Mesh off-chain transaction builder for the Backend.
 
 ## Setup Checklist (Person 2)

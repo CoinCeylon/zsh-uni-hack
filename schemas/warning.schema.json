@@ -8,7 +8,7 @@
     "warningId",
     "campaignId",
     "severity",
-    "riskScore",
+    "confidenceState",
     "targetSector",
     "title",
     "summary",
@@ -35,13 +35,16 @@
         "high",
         "critical"
       ],
-      "description": "Alert severity tier derived from campaign riskScore and sector exposure."
+      "description": "Alert severity tier derived from campaign evidence and corroboration."
     },
-    "riskScore": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 100,
-      "description": "Predicted risk score (0-100) for the target sector."
+    "confidenceState": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "corroborated",
+        "validated"
+      ],
+      "description": "Intelligence confidence state of the underlying campaign."
     },
     "targetSector": {
       "type": "string",
@@ -65,7 +68,7 @@
     "summary": {
       "type": "string",
       "minLength": 1,
-      "description": "Actionable description of the threat pattern without exposing reporting organizations."
+      "description": "Actionable description of the threat pattern and supporting evidence without exposing contributor identities."
     },
     "iocHashes": {
       "type": "array",
@@ -75,7 +78,7 @@
         "type": "string",
         "pattern": "^[a-fA-F0-9]{64}$"
       },
-      "description": "Verified IOC SHA-256 hashes linked to this warning."
+      "description": "Canonical IOC SHA-256 hashes linked to this warning."
     },
     "recommendedMitigations": {
       "type": "array",
@@ -93,11 +96,11 @@
         "type": "string",
         "pattern": "^[a-fA-F0-9]{64}$"
       },
-      "description": "Cardano Preprod transaction hashes anchoring the underlying threat submissions."
+      "description": "Cardano Preprod transaction hashes anchoring the commitment receipts."
     },
     "zkVerified": {
       "type": "boolean",
-      "description": "True when all contributing IOC submissions passed Midnight ZK membership verification."
+      "description": "True when contributing submissions passed Backend verification of Midnight ZK membership proofs."
     },
     "issuedAt": {
       "type": "string",

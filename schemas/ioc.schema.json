@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://cybershield.exchange/schemas/ioc.schema.json",
-  "title": "CyberShield IOC Submission & Alert Schema",
-  "description": "Shared JSON schema for privacy-preserving threat intelligence indicators across Midnight, Cardano, AI/GNN engine, Backend, and Frontend.",
+  "title": "CyberShield IOC Schema",
+  "description": "Canonical threat indicator schema stripped of contributor identity, ZK proof artifacts, and blockchain receipt fields.",
   "type": "object",
   "required": [
     "iocHash",
+    "iocType",
     "category",
     "timestamp"
   ],
@@ -13,7 +14,7 @@
     "iocHash": {
       "type": "string",
       "pattern": "^[a-fA-F0-9]{64}$",
-      "description": "SHA-256 hash of the sanitized Indicator of Compromise (domain, IP, URL, or file hash)."
+      "description": "SHA-256 hash of the canonicalized Indicator of Compromise (e.g. lowercase trimmed domain/URL/IP/hash)."
     },
     "iocType": {
       "type": "string",
@@ -28,10 +29,10 @@
       ],
       "description": "Type of observable represented by the IOC."
     },
-    "sanitizedValue": {
+    "canonicalValue": {
       "type": "string",
       "maxLength": 512,
-      "description": "Defanged/sanitized observable (e.g. hxxps://evil[.]example) stripped of any victim PII or internal infrastructure identifiers."
+      "description": "Normalized, defanged observable (e.g. evil[.]example) stripped of victim PII or internal infrastructure identifiers."
     },
     "category": {
       "type": "string",
@@ -44,7 +45,7 @@
         "ddos",
         "other"
       ],
-      "description": "Threat category of the submitted indicator."
+      "description": "Threat category of the indicator."
     },
     "targetSector": {
       "type": "string",
@@ -57,7 +58,7 @@
         "enterprise",
         "other"
       ],
-      "description": "Targeted industry sector (selectively disclosed without naming the reporting organization)."
+      "description": "Selectively disclosed industry sector without identifying the reporting organization."
     },
     "mitreTechniques": {
       "type": "array",
@@ -66,38 +67,28 @@
         "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
       },
       "uniqueItems": true,
-      "description": "Optional MITRE ATT&CK technique IDs (e.g., T1566, T1071.001)."
+      "description": "MITRE ATT&CK technique IDs (e.g., T1566, T1071.001)."
+    },
+    "confidenceState": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "corroborated",
+        "validated"
+      ],
+      "default": "unverified",
+      "description": "Intelligence confidence tier: unverified (1 source), corroborated (multiple independent sources/feeds), or validated (analyst/external confirmation)."
+    },
+    "corroborationCount": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "Number of independent consortium submissions or external threat feeds confirming this IOC."
     },
     "timestamp": {
       "type": "string",
       "format": "date-time",
-      "description": "ISO 8601 UTC timestamp of indicator detection/submission."
-    },
-    "zkProof": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Midnight zero-knowledge proof attesting valid member submission without revealing organization identity."
-    },
-    "zkNullifier": {
-      "type": "string",
-      "pattern": "^[a-fA-F0-9]{64}$",
-      "description": "Deterministic Midnight nullifier preventing duplicate spam submissions by the same member for the same IOC."
-    },
-    "txHash": {
-      "type": "string",
-      "pattern": "^[a-fA-F0-9]{64}$",
-      "description": "Cardano Preprod transaction hash anchoring the IOC submission."
-    },
-    "campaignId": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Identifier of the correlated attack campaign assigned by the AI/GNN engine."
-    },
-    "riskScore": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 100,
-      "description": "AI-computed risk/severity score (0-100) for early-warning prioritization."
+      "description": "ISO 8601 UTC timestamp of indicator detection."
     }
   },
   "additionalProperties": false

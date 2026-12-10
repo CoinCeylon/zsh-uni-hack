@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cybershield.exchange/schemas/receipt.schema.json",
+  "title": "CyberShield Cardano Anchoring Receipt Schema",
+  "description": "Minimal on-chain commitment and Cardano Preprod transaction evidence submitted by the authorized consortium relayer (contains no contributor identity).",
+  "type": "object",
+  "required": [
+    "receiptId",
+    "submissionId",
+    "iocCommitment",
+    "category",
+    "timeWindow",
+    "zkNullifier",
+    "txHash",
+    "anchoredAt"
+  ],
+  "properties": {
+    "receiptId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for the Cardano anchoring receipt."
+    },
+    "submissionId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reference to the Backend verified submission."
+    },
+    "iocCommitment": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Salted SHA-256 commitment to the IOC stored in the Cardano UTxO datum (avoids exposing predictable plain IOC hashes)."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "phishing",
+        "malware",
+        "c2",
+        "ransomware",
+        "credential_stuffing",
+        "ddos",
+        "other"
+      ],
+      "description": "High-level threat category anchored on-chain."
+    },
+    "timeWindow": {
+      "type": "string",
+      "description": "Coarse UTC time bucket (e.g. 2026-12-10T22:00Z) to reduce timing correlation."
+    },
+    "zkNullifier": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Midnight nullifier receipt recorded on-chain by the verified relayer."
+    },
+    "txHash": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Cardano Preprod transaction hash for independent verification."
+    },
+    "explorerUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "Clickable Cardano Preprod explorer link (e.g. https://preprod.cardanoscan.io/transaction/<txHash>)."
+    },
+    "anchoredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp when the Preprod transaction was submitted/confirmed."
+    }
+  },
+  "additionalProperties": false
+}

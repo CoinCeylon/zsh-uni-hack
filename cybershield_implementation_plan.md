@@ -1,72 +1,86 @@
-# CyberShield Exchange — Implementation Plan
+# CyberShield Exchange — Implementation Plan (Revised Architecture)
 
 ## 1. Overview
-**CyberShield Exchange** is a privacy-preserving collaborative cyber-defence platform where organizations (banks, telcos, hospitals, enterprises) share threat intelligence indicators (IOCs) without exposing their identity, internal infrastructure, or breach details.
+**CyberShield Exchange** is a privacy-preserving collaborative cyber-defence platform where consortium organizations (banks, telcos, hospitals, enterprises) share threat intelligence indicators (IOCs) without exposing their identity, internal infrastructure, or breach details.
 
-- **Midnight (Compact):** Zero-knowledge membership & selective disclosure proofs (prove a threat report comes from an authorized organization without revealing which one, plus deterministic nullifiers to prevent spam).
-- **Cardano (Aiken):** Tamper-evident registry of threat indicator hashes, timestamps, nullifier receipts, contributor reputation/staking, and verified alert distribution.
-- **AI / Correlation Engine (Python + PyTorch Geometric / NetworkX):** Correlates submitted indicators across organizations using Graph Neural Networks (GNNs) to detect coordinated campaigns and predict likely next targets.
+- **Midnight (Compact):** Zero-knowledge membership verification against an updatable/revocable consortium Merkle root, plus domain-separated member-scoped nullifiers (`hash(domainTag, memberSecret, canonicalIocHash)`) to prevent per-member spam.
+- **Backend Verifier & Relayer (Explicit Cross-Chain Trust Boundary):** The Backend cryptographically verifies Midnight ZK proofs, performs global IOC canonicalization/deduplication, and acts as the **authenticated consortium relayer** to Cardano. Cardano authenticates the relayer and provides independently inspectable, tamper-evident commitment evidence (Cardano does **not** natively verify Midnight ZK proofs on-chain).
+- **Cardano (Aiken):** Minimal, privacy-safe on-chain commitments (`ioc_commitment`, `category`, `time_window`, `zk_nullifier`) anchored as independent UTxOs (no single contested registry UTxO, no contributor `submitter_pkh` on-chain, and no reputation/staking in V1).
+- **AI / Evidence-First Correlation Engine (Python + NetworkX + Experimental GNN):** Normalizes indicators, builds explainable infrastructure/threat graphs (ASN, IP, domain similarity, certificates, URLhaus/PhishTank feeds), assigns transparent campaign confidence scores (`unverified` → `corroborated` → `validated`), and runs an experimental GNN model alongside deterministic evidence.
 
 ---
 
-## 2. System Architecture
+## 2. System Architecture & Corrected Orchestration Order
 
 ```text
-[Organization / SOC]
-   │  1. Submits sanitized IOC (ioc.schema.json)
-   ▼
-[Midnight Compact Contract] (/contracts-midnight)
-   │  2. Generates ZK proof + nullifier: "Valid consortium member, non-duplicate"
-   ▼
-[Cardano Aiken Contract] (/contracts-cardano)
-   │  3. Anchors iocHash, category, timestamp, zkNullifier, & updates reputation
-   ▼
-[AI Correlation & GNN Engine] (/ai-engine)
-   │  4. Links related IOCs into attack campaigns (campaign.schema.json) & scores risk
-   ▼
-[Backend & Early-Warning Dashboard] (/backend, /frontend)
-      5. Broadcasts actionable alerts (warning.schema.json) via REST + WebSocket
+1. [Organization / SOC]
+      │  Submits indicator + Midnight ZK membership proof
+      ▼
+2. [Backend: Receive & Canonicalize]
+      │  Validates payload (ioc.schema.json) & canonicalizes IOC (e.g. strip scheme/trailing slash)
+      ▼
+3. [Backend: Existing Intelligence & Global Deduplication]
+      │  Checks if canonical IOC already exists across consortium (updates corroborationCount)
+      ▼
+4. [Backend + Midnight: Privacy Verification] (submission.schema.json)
+      │  Verifies ZK proof against active membersRoot & rejects duplicate member zkNullifier
+      │  State: RECEIVED → VALIDATED → PRIVACY_VERIFIED
+      ▼
+5. [AI Correlation & Confidence Assessment] (campaign.schema.json)
+      │  Links related IOCs with explainable evidence (ASN/IP/domain/feed) + experimental GNN
+      │  State: CORRELATED
+      ▼
+6. [Cardano Aiken Relayer Anchoring] (receipt.schema.json)
+      │  Consortium relayer anchors salted ioc_commitment + time_window + zk_nullifier (independent UTxO)
+      │  State: ANCHORED
+      ▼
+7. [Early-Warning Broadcast] (warning.schema.json)
+         Publishes campaign updates & actionable alerts via REST + WebSocket
+         State: PUBLISHED
 ```
 
 ---
 
-## 3. Core Components & Tech Stack
+## 3. Core Components, Trust Boundaries & Schemas
 
-| Layer | Technology | Responsibility |
+| Layer | Technology | Responsibility & Trust Boundary |
 |---|---|---|
-| **Privacy / ZK** | Midnight (Compact + Proof Server) | Anonymous member verification, deterministic nullifier, selective disclosure |
-| **Settlement / Audit** | Cardano (Aiken + Lucid/Mesh) | Immutable IOC registry, timestamps, reputation/staking logic on Preprod |
-| **AI / Graph Engine** | Python, FastAPI, NetworkX / PyTorch Geometric | IOC normalization, threat graph construction, GNN campaign clustering & sector risk |
-| **Backend API** | Node.js / TypeScript (Express/Fastify + WebSocket) | Orchestrates Midnight proofs, Cardano tx submission, DB persistence, & alert feeds |
-| **Frontend** | Next.js / React + TailwindCSS + Force-Graph/D3 | SOC dashboard, threat submission, interactive campaign graph, live alert feed |
-| **Shared Contracts** | JSON Schema Draft 2020-12 (`/schemas`) | Single source of truth (`ioc.schema.json`, `campaign.schema.json`, `warning.schema.json`) |
+| **Privacy / ZK** | Midnight (Compact + Proof Server) | Updatable `membersRoot` (add/revoke members), anonymous membership proof, domain-separated `zkNullifier` |
+| **Settlement / Audit** | Cardano (Aiken + Lucid/Mesh) | Independent UTxO per commitment on Preprod; authenticates consortium relayer; stores zero contributor identity |
+| **AI / Graph Engine** | Python, FastAPI, NetworkX + PyTorch Geometric | Canonicalization, URLhaus/PhishTank correlation, explainable `evidence[]`, `confidenceState`, experimental GNN |
+| **Backend API** | Node.js / TypeScript + WebSocket | Owns integration contract, verifies Midnight proofs, manages explicit workflow states & retries |
+| **Frontend** | Next.js / React + TailwindCSS + Force-Graph/D3 | Multi-org submission demo, explainable campaign graph, alert feed, proof & Cardanoscan verification |
+| **Shared Schemas** | JSON Schema Draft 2020-12 (`/schemas`) | Separated by stage: `ioc`, `submission`, `receipt`, `campaign`, `warning` |
 
 ---
 
-## 4. 48-Hour Parallel Execution Plan (5 People + AI Agents — Full Production Build, No Simulations)
+## 4. Prioritized Scope (48-Hour Delivery)
 
-To deliver the **complete, live end-to-end system** in 2 days without cutting any features, work is split into **5 parallel tracks** executed simultaneously with AI coding agents handling boilerplate, test generation, and integration scaffolding.
-
-### Team & Track Ownership
-
-| Member | Track | Directory | Core Deliverables (Real & Live) |
-|---|---|---|---|
-| **Person 1** | **Midnight Privacy Layer** | `contracts-midnight/` | Live Compact smart contract on Midnight testnet, ZK membership Merkle tree, real proof generation & verification SDK |
-| **Person 2** | **Cardano Settlement Layer** | `contracts-cardano/` | Live Aiken validator on Cardano Preprod testnet, Lucid/Mesh tx builder, real on-chain IOC anchoring & reputation state |
-| **Person 3** | **AI & GNN Engine** | `ai-engine/` | Real PyTorch Geometric / NetworkX GNN pipeline trained on public threat feeds (URLhaus / PhishTank), live FastAPI inference |
-| **Person 4** | **Backend & Orchestrator** | `backend/` | Real REST + WebSocket API, SQLite/PostgreSQL persistence, schema validation, live Midnight + Cardano + AI orchestration |
-| **Person 5** | **Frontend SOC Dashboard** | `frontend/` | Full Next.js + TailwindCSS SOC UI, live threat submission, interactive threat graph, real-time WebSocket alert feed |
+| Priority | Component | Required Outcome |
+|---|---|---|
+| **P0** | **Midnight** | Real membership proof against active `membersRoot` and invalid-member rejection |
+| **P0** | **Cardano** | Real Preprod transaction anchoring minimal commitment (`ioc_commitment`, `time_window`, `zk_nullifier`) via relayer |
+| **P0** | **Backend** | Complete state-managed workflow (`RECEIVED` → `PUBLISHED`), proof verification, global deduplication/corroboration, retries |
+| **P0** | **AI Engine** | Real indicator canonicalization + explainable graph correlation (`evidence[]` + `confidenceState`) |
+| **P0** | **Frontend** | 3-organization submission flow, explainable campaign graph, alerts, proof & Cardanoscan links |
+| **P1** | **Midnight** | Live member revocation (`membersRoot` update rejecting old credentials) & member-scoped nullifier test |
+| **P1** | **AI** | Experimental GNN clustering/scoring shown alongside deterministic baseline evidence |
+| **P2** | *(Deferred)* | Anonymous reputation/staking & large-scale batch Merkle rollups (excluded from V1 hackathon scope) |
 
 ---
 
-### Day 1: Core Build & Live Testnet Deployment (Hours 0–24)
+## 5. Parallel Execution Plan (5 People + AI Agents)
+
+### Day 1: Core Build & Integration Contracts (Hours 0–24)
 
 #### Hours 0–2: Kickoff, Schemas & Environment Setup
-- ~~Lock shared JSON schemas in `/schemas`:~~ **[DONE]**
-  - ~~`schemas/ioc.schema.json` (`iocHash`, `iocType`, `sanitizedValue`, `category`, `targetSector`, `mitreTechniques`, `timestamp`, `zkProof`, `zkNullifier`, `txHash`, `campaignId`, `riskScore`)~~ **[DONE]**
-  - ~~`schemas/campaign.schema.json` (campaign metadata, `predictedNextSectors`, `graph.nodes`, `graph.edges`)~~ **[DONE]**
-  - ~~`schemas/warning.schema.json` (early-warning alerts, `recommendedMitigations`, `cardanoTxHashes`, `zkVerified`)~~ **[DONE]**
-  - ~~`schemas/README.md` (field lifecycle & validation documentation)~~ **[DONE]**
+- ~~Lock stage-separated JSON schemas in `/schemas`:~~ **[DONE]**
+  - ~~`schemas/ioc.schema.json` (canonical IOC + `confidenceState`: `unverified` | `corroborated` | `validated`)~~ **[DONE]**
+  - ~~`schemas/submission.schema.json` (`zkProof`, `zkNullifier`, `merkleRoot`, workflow `status`)~~ **[DONE]**
+  - ~~`schemas/receipt.schema.json` (minimal Cardano commitment receipt: `iocCommitment`, `timeWindow`, `zkNullifier`, `txHash`)~~ **[DONE]**
+  - ~~`schemas/campaign.schema.json` (explainable `evidence[]`, graph topology, optional `gnnExperimentalScore`)~~ **[DONE]**
+  - ~~`schemas/warning.schema.json` (actionable alerts, `recommendedMitigations`, `cardanoTxHashes`, `zkVerified`)~~ **[DONE]**
+  - ~~`schemas/README.md`~~ **[DONE]**
 - ~~Initialize monorepo structure (`contracts-midnight/`, `contracts-cardano/`, `ai-engine/`, `backend/`, `frontend/`, `schemas/`, `scripts/`, `wallets/`) with track `README.md` files and root `README.md`~~ **[DONE]**
 - ~~Create environment checklist & toolchain scripts (`REQUIREMENTS.md`, `scripts/setup_and_check.sh`, `scripts/install_toolchains.sh`, `.env.example`, `.env`)~~ **[DONE]**
 - ~~Install core tools (`Git`, `Node.js`, `npm`, `Python 3`, `Docker`, `Aiken v1.1.24`, Midnight Proof Server image)~~ **[DONE]**
@@ -77,101 +91,93 @@ To deliver the **complete, live end-to-end system** in 2 days without cutting an
 
 ---
 
-#### Hours 2–12: Parallel Core Build (AI-Accelerated)
+#### Hours 2–12: Parallel Core Build + Mock Interface Lock
+
+> **Integration Rule:** Person 4 defines the exact REST/SDK interfaces immediately in Hour 2 with temporary mock adapters so Frontend and Backend integrate on Day 1 without waiting for chains/AI to finish, then swaps each adapter to the live service as it lands.
 
 ##### Track 1 — Midnight Privacy Layer (`contracts-midnight/`) [Person 1]
 1. **Compact Contract (`contracts-midnight/src/cybershield.compact`):**
-   - Private state / witness: `memberSecret`, Merkle inclusion path against consortium `membersRoot`.
-   - Public ledger state: `membersRoot`, `usedNullifiers` set, `verifiedSubmissionsCount`.
-   - Circuit `submitThreatProof(iocHash, categoryCode, timestamp)`:
-     - Verifies Merkle membership proof (`memberSecret` ∈ `membersRoot`) without revealing organization identity.
-     - Computes deterministic `zkNullifier = hash(memberSecret, iocHash)` and asserts `zkNullifier ∉ usedNullifiers` to prevent duplicate/spam submissions.
-     - Inserts `zkNullifier` into `usedNullifiers` and outputs serialized `zkProof` + `zkNullifier`.
-2. **Compilation & Testnet Deployment:**
-   - Compile with `compact compile`, generate ZK keys, run local `midnightnetwork/proof-server:latest` on port `6300`, and deploy to Midnight testnet.
-3. **Node/TS SDK Wrapper (`contracts-midnight/sdk/`):**
-   - Export `generateThreatProof({ memberSecret, iocHash, category, timestamp }) -> { zkProof, zkNullifier }` and `verifyThreatProof({ zkProof, zkNullifier, iocHash }) -> boolean` for Backend consumption.
+   - Public ledger state: updatable `membersRoot` (admin-controlled add/revoke), `usedNullifiers`, `activeEpoch`.
+   - Private witness: `memberSecret`, Merkle inclusion path against `membersRoot`.
+   - Circuit `submitThreatProof(canonicalIocHash, categoryCode)`:
+     - Verifies Merkle membership against current `membersRoot` (revoked members fail immediately).
+     - Computes domain-separated `zkNullifier = hash("CYBERSHIELD_SUBMISSION_V1", memberSecret, canonicalIocHash)` and rejects if already in `usedNullifiers`.
+2. **SDK & Tests (`contracts-midnight/sdk/`):**
+   - Helper functions: `addMember`, `revokeMember`, `generateThreatProof`, `verifyThreatProof`.
+   - Tests: 3 valid consortium members succeed; invalid member fails; revoked member fails using old state; duplicate submission by same member fails.
 
 ##### Track 2 — Cardano Settlement Layer (`contracts-cardano/`) [Person 2]
 1. **Aiken Smart Contract (`contracts-cardano/validators/ioc_registry.ak`):**
-   - **Datum (`IocDatum`):** `ioc_hash: ByteArray`, `category: ByteArray`, `timestamp: Int`, `zk_nullifier: ByteArray`, `submitter_pkh: VerificationKeyHash`, `reputation_score: Int`.
-   - **Redeemer (`RegistryAction`):** `AnchorIoc` | `UpdateReputation { delta: Int }`.
+   - **Minimal Datum (`CommitmentDatum`):** `ioc_commitment: ByteArray` (salted 32-byte commitment), `category: ByteArray`, `time_window: Int`, `zk_nullifier: ByteArray`. *(No `submitter_pkh`, no `reputation_score`, no raw IOC or proof payload.)*
+   - **Independent UTxO Design:** Each anchored submission creates an independent script UTxO (no shared single-UTxO bottleneck).
    - **Validator Rules:**
-     - `ioc_hash` must be 32 bytes (SHA-256) and `zk_nullifier` must be 32 bytes.
-     - Enforce strictly positive `timestamp` and valid signature from authorized relayer/consortium key.
-     - Prevent tampering of anchored `ioc_hash` once locked at the script UTxO.
-2. **Aiken Unit Tests (`aiken check`):**
-   - Test valid IOC anchoring, invalid hash length rejection, unauthorized reputation update rejection, and datum continuity.
-3. **Preprod Deployment & Off-Chain Tx Builder (`contracts-cardano/offchain/`):**
-   - Run `aiken build` → generate `plutus.json`.
-   - Build Lucid/Mesh TypeScript helper `anchorIocOnCardano(iocPayload) -> { txHash, explorerUrl }` targeting Cardano Preprod via `BLOCKFROST_PROJECT_ID`.
+     - `ioc_commitment` and `zk_nullifier` must each be 32 bytes.
+     - `time_window > 0`.
+     - Transaction must be signed by the authorized consortium relayer verification key hash (parameterized in validator).
+2. **Tests & Preprod Builder (`contracts-cardano/offchain/`):**
+   - `aiken check` tests for valid commitment, invalid commitment length, and unauthorized relayer rejection.
+   - `aiken build` → `plutus.json` + Lucid/Mesh `anchorCommitmentOnCardano(payload) -> receipt.schema.json`.
 
-##### Track 3 — AI & GNN Correlation Engine (`ai-engine/`) [Person 3]
-1. **Threat Feed Ingestion & Graph Builder (`ai-engine/app/graph_builder.py`):**
-   - Ingest real baseline threat data from public feeds (e.g., Abuse.ch URLhaus / PhishTank) + live submitted IOCs.
-   - Normalize observables (`sanitizedValue`, `iocType`, TLD/domain tokens, IP/ASN features, `mitreTechniques`, `targetSector`).
-   - Construct heterogeneous NetworkX/PyTorch Geometric graph (`ioc`, `campaign`, `sector`, `infrastructure` nodes; `belongs_to`, `shares_asn`, `similar_domain`, `co_occurring`, `targets_sector` edges).
-2. **GNN Model (`ai-engine/app/gnn_model.py`):**
-   - Implement GraphSAGE / GAT model in PyTorch Geometric to:
-     - Compute node embeddings and cluster incoming IOCs into existing or new `campaignId`s with `confidenceScore`.
-     - Compute `riskScore` (0–100) and `predictedNextSectors` probabilities via link-prediction/sector classification.
+##### Track 3 — AI & Evidence-First Correlation Engine (`ai-engine/`) [Person 3]
+1. **Canonicalizer & Public Feed Baseline (`ai-engine/app/normalizer.py`):**
+   - Strict IOC canonicalization (`http://Example.com/` → `example.com` before hashing/matching) so nullifiers and global deduplication align.
+   - Baseline ingestion from public feeds (Abuse.ch URLhaus / PhishTank) for external corroboration (`confidenceState: corroborated`).
+2. **Evidence-First Graph Correlator (`ai-engine/app/correlator.py`):**
+   - Links indicators using deterministic, inspectable features: shared IP/ASN, domain lexical similarity, shared TLS cert metadata, MITRE TTP overlap, and external feed matches.
+   - Outputs `campaign.schema.json` with explicit `evidence[]` entries explaining **why** IOCs were connected + transparent `confidenceScore` (and optional `gnnExperimentalScore` from PyTorch Geometric GraphSAGE).
 3. **FastAPI Service (`ai-engine/app/main.py` on port `8000`):**
-   - `POST /correlate`: Accepts IOC (`ioc.schema.json`), updates threat graph, returns `{ iocHash, campaignId, riskScore, campaign, warning? }` strictly matching `campaign.schema.json` and `warning.schema.json`.
-   - `GET /campaigns`: Returns all active campaigns with `graph.nodes` and `graph.edges`.
-   - `GET /warnings`: Returns generated early-warning alerts.
+   - `POST /correlate` → updates graph, returns `{ campaign, warning?, confidenceState }`.
+   - `GET /campaigns`, `GET /warnings`.
 
 ##### Track 4 — Backend & Orchestrator (`backend/`) [Person 4]
-1. **Database & Schema Validation (`backend/src/db/`, `backend/src/validation/`):**
-   - Initialize SQLite/PostgreSQL tables: `iocs`, `campaigns`, `warnings`, `nullifiers`.
-   - Validate all incoming and outgoing payloads against `/schemas/*.schema.json` using `ajv`.
+1. **Persistence & State Machine (`backend/src/db/`):**
+   - SQLite/PostgreSQL tables for `iocs`, `submissions`, `receipts`, `campaigns`, `warnings`, `nullifiers`.
+   - Explicit workflow states: `RECEIVED → VALIDATED → PRIVACY_VERIFIED → CORRELATED → ANCHORED → PUBLISHED` (or `REJECTED`), with retry queue if Cardano or AI fails downstream.
 2. **Orchestration Pipeline (`backend/src/services/orchestrator.ts`):**
-   - On `POST /api/threats/submit`:
-     1. Validate request against `ioc.schema.json` (generate SHA-256 `iocHash` if raw sanitized value provided).
-     2. Call Midnight SDK → obtain real `zkProof` + `zkNullifier` (reject if nullifier already used).
-     3. Call Cardano Lucid/Mesh helper → submit Preprod tx → obtain real `txHash`.
-     4. Call AI Engine `POST /correlate` → obtain `campaignId`, `riskScore`, updated `campaign`, and optional `warning`.
-     5. Persist all records and broadcast new IOC / campaign / warning over WebSocket (`/ws/alerts`).
-3. **REST Endpoints (`backend/src/routes/`):**
-   - `POST /api/threats/submit`
-   - `GET /api/threats/feed` (returns anchored IOCs + correlated campaigns)
-   - `GET /api/campaigns/:id` (returns campaign details + graph topology)
-   - `GET /api/warnings` (filterable by `targetSector` and `severity`)
-   - `GET /api/health` (checks DB, Midnight proof server, Cardano Blockfrost, and AI Engine connectivity)
+   - Validate & canonicalize IOC (`ioc.schema.json` via `ajv`).
+   - Check global deduplication / corroboration (`corroborationCount` increment when a second independent org reports the same canonical IOC).
+   - Verify Midnight ZK proof & nullifier (`submission.schema.json`).
+   - Call AI Engine `/correlate` (`campaign.schema.json`).
+   - Anchor salted commitment via Cardano relayer (`receipt.schema.json`).
+   - Publish `warning.schema.json` via REST + WebSocket (`/ws/alerts`).
+3. **Endpoints:** `POST /api/threats/submit`, `GET /api/threats/feed`, `GET /api/campaigns/:id`, `GET /api/warnings`, `GET /api/health`.
 
 ##### Track 5 — Frontend SOC Dashboard (`frontend/`) [Person 5]
-1. **App Shell & Real-Time State (`frontend/src/app/`):**
-   - Next.js App Router + TailwindCSS dark SOC theme + WebSocket client connected to `/ws/alerts`.
-2. **Core Views:**
-   - **Threat Submission Panel:** Input observable/category/targetSector/MITRE tags; displays side-by-side **"Private (Midnight ZK)"** vs **"Public On-Chain (Cardano)"** preview before and after submission.
-   - **Interactive Threat Campaign Graph:** Force-directed graph (`react-force-graph` / D3) consuming `campaign.schema.json` (`graph.nodes`, `graph.edges`), color-coded by node type and `riskScore`, showing `predictedNextSectors`.
-   - **Early-Warning Alert Feed:** Real-time feed consuming `warning.schema.json` with severity badges, `recommendedMitigations`, `zkVerified` badge, and clickable `https://preprod.cardanoscan.io/transaction/<txHash>` verification links.
+1. **Organization Simulation & Submission View:**
+   - Switch between simulated consortium org views (Org A: Bank, Org B: Telco, Org C: Hospital) to submit sanitized IOCs and inspect what stays private (Midnight proof) vs what goes on-chain (Cardano commitment).
+2. **Explainable Campaign Graph & Verification Panel:**
+   - Force-directed graph (`graph.nodes`, `graph.edges`) showing connected IOCs and **human-readable evidence cards** explaining why indicators were linked.
+   - Displays Midnight `zkVerified` status, `confidenceState` badge (`unverified` / `corroborated` / `validated`), and clickable `https://preprod.cardanoscan.io/transaction/<txHash>` links.
+3. **Early-Warning Feed:**
+   - Real-time WebSocket alert stream filtered by `targetSector` and `severity`.
 
 ---
 
-#### Hours 12–24: First Live Integration
-- [ ] Connect Backend (`POST /api/threats/submit`) → live Midnight SDK + Proof Server (`localhost:6300`) → real `zkProof` & `zkNullifier`.
-- [ ] Connect Backend → live Cardano Preprod tx builder (`plutus.json` + Blockfrost) → real `txHash` confirmed on Preprod.
-- [ ] Connect Backend → live AI/GNN FastAPI (`localhost:8000/correlate`) → real `campaignId`, `riskScore`, and subgraph updates.
-- [ ] Verify real end-to-end persistence in DB and WebSocket broadcast (zero mocked responses).
+#### Hours 12–24: Live Service Integration
+- [ ] Replace Backend mock Midnight adapter with live Midnight SDK + Proof Server (`localhost:6300`).
+- [ ] Replace Backend mock Cardano adapter with live Lucid/Mesh relayer submitting real Preprod transactions (`plutus.json` + Blockfrost).
+- [ ] Connect Backend → live AI/GNN FastAPI (`localhost:8000/correlate`) and verify schema compliance across all 5 JSON schemas.
 
 ---
 
-### Day 2: Full Integration, Hardening & Live End-to-End Verification (Hours 24–48)
+### Day 2: End-to-End Verification & Hardening (Hours 24–48)
 
-#### Hours 24–34: Frontend-to-Chain & AI Wiring
-- [ ] Wire Frontend Submission Form directly to `POST /api/threats/submit` with live step progress (`1. Generating Midnight ZK Proof` → `2. Anchoring on Cardano Preprod` → `3. Correlating in GNN Engine`).
-- [ ] Wire Threat Graph view to `GET /api/threats/feed` & `/ws/alerts` to dynamically render new IOCs, campaign clusters, and predicted next-target sectors.
-- [ ] Wire Early-Warning Feed to `GET /api/warnings` & WebSocket stream with sector filtering (`banking`, `telecom`, `healthcare`, etc.) and clickable Preprod Cardanoscan links.
+#### Hours 24–34: Frontend Wiring & Error Handling
+- [ ] Wire Frontend Submission UI, Campaign Graph, and Alert Feed to live Backend REST + `/ws/alerts`.
+- [ ] Display explicit workflow status transitions (`PRIVACY_VERIFIED` → `CORRELATED` → `ANCHORED` → `PUBLISHED`) and retry indicators if Cardano confirmation is pending.
 
-#### Hours 34–42: End-to-End Testing & Hardening
-- [ ] Execute full multi-organization live flow test (3 consortium member keys: e.g., Bank, Telco, Hospital):
-  1. Member 1 submits phishing domain → Midnight proves membership anonymously → Cardano Preprod anchors `iocHash` + `zkNullifier` → AI Engine creates/updates campaign.
-  2. Member 2 submits related C2 IP/domain → Midnight proves distinct member → Cardano anchors → GNN links both IOCs into one campaign and emits high-risk early warning for Member 3's sector.
-  3. Duplicate submission test: same member resubmitting same IOC is rejected by Midnight nullifier check.
-- [ ] Run automated test suites across all tracks (`aiken check`, Midnight circuit tests, `pytest` for AI Engine, Backend API integration tests, Frontend build/lint).
-- [ ] Harden error handling (Cardano UTxO contention/retry, proof server timeout handling, input sanitization).
+#### Hours 34–42: Core Product Acceptance Test (3-Org Scenario + Negative Tests)
+- [ ] **Positive Flow (3 Organisations — Coordinated Phishing Campaign):**
+  1. **Org A (Bank)** submits phishing domain `example-phishing[.]com` → Midnight verifies membership without revealing Org A → AI creates campaign → Cardano Preprod anchors commitment (`txHash` verifiable on Cardanoscan).
+  2. **Org B (Telco)** submits related domain `malicious-login[.]net` → Backend/Midnight verifies distinct member → AI correlates both IOCs into one campaign with concrete `evidence[]` (shared IP/ASN, domain similarity) and upgrades `confidenceState`.
+  3. **Org C (Hospital / Peer Bank)** receives real-time early-warning alert with `recommendedMitigations`, `zkVerified: true`, and Cardanoscan proof links—without seeing Org A or Org B's identity.
+- [ ] **Negative Tests:**
+  - Unregistered / invalid member proof → **rejected**.
+  - Revoked member proof against old root → **rejected** *(P1)*.
+  - Same member resubmitting same canonical IOC (`http://example.com` vs `example.com/`) → **rejected** by nullifier check.
+  - Malformed IOC payload → **rejected** at schema validation.
+- [ ] Run automated checks across all tracks (`aiken check`, Midnight circuit tests, `pytest`, Backend tests, Frontend build).
 
-#### Hours 42–48: Deployment & Final Verification
-- [ ] Containerize / deploy AI Engine, Backend, Midnight Proof Server, and Frontend to live hosting (or unified `docker-compose.yml` production stack).
-- [ ] Run final smoke test against live deployed URLs + verify Cardano Preprod transactions on explorer.
-- [ ] Finalize root `README.md`, system architecture diagram, and live demo walkthrough.
+#### Hours 42–48: Deployment & Final Walkthrough
+- [ ] Launch unified stack (`docker-compose.yml` or hosted deployment) with live Midnight Proof Server, Cardano Preprod relayer, AI Engine, Backend, and Frontend.
+- [ ] Finalize root `README.md`, architecture diagram, and live end-to-end demo script.
