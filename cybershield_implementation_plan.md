@@ -70,9 +70,10 @@ To deliver the **complete, live end-to-end system** in 2 days without cutting an
 - ~~Initialize monorepo structure (`contracts-midnight/`, `contracts-cardano/`, `ai-engine/`, `backend/`, `frontend/`, `schemas/`, `scripts/`, `wallets/`) with track `README.md` files and root `README.md`~~ **[DONE]**
 - ~~Create environment checklist & toolchain scripts (`REQUIREMENTS.md`, `scripts/setup_and_check.sh`, `scripts/install_toolchains.sh`, `.env.example`, `.env`)~~ **[DONE]**
 - ~~Install core tools (`Git`, `Node.js`, `npm`, `Python 3`, `Docker`, `Aiken v1.1.24`, Midnight Proof Server image)~~ **[DONE]**
-- **Remaining Kickoff Tasks:**
-  - [ ] Run `./scripts/install_toolchains.sh` (or `compact update`) on Person 1's machine to verify `compact` CLI + `compactc`.
-  - [ ] Provision & fund real **Cardano Preprod** wallet (tADA faucet + Blockfrost Preprod key) and **Midnight Testnet** wallet seed (tDUST faucet) in `.env` (never commit keys to `wallets/`).
+- **Remaining Kickoff Tasks (Tagged by Owner):**
+  - [ ] **[Person 1]** Run `./scripts/install_toolchains.sh` (or `compact update`) to verify `compact` CLI + `compactc`, and start Midnight Proof Server (`docker run -p 6300:6300 midnightnetwork/proof-server:latest`). See [`contracts-midnight/README.md`](contracts-midnight/README.md).
+  - [ ] **[Person 1 & Person 4]** Provision & fund **Midnight Testnet** wallet seed (`tDUST` faucet) and set `MIDNIGHT_WALLET_SEED` in `.env`. See [`wallets/README.md`](wallets/README.md).
+  - [ ] **[Person 2 & Person 4]** Provision & fund **Cardano Preprod** wallet (`tADA` faucet) + **Blockfrost Preprod** API key, and set `CARDANO_WALLET_MNEMONIC` and `BLOCKFROST_PROJECT_ID` in `.env`. See [`contracts-cardano/README.md`](contracts-cardano/README.md) and [`wallets/README.md`](wallets/README.md).
 
 ---
 
