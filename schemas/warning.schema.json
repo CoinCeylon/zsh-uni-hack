@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cybershield.exchange/schemas/warning.schema.json",
+  "title": "CyberShield Early-Warning Alert Schema",
+  "description": "Shared JSON schema for actionable early-warning alerts broadcast via Backend REST/WebSocket APIs to subscribed organizations and the Frontend SOC Dashboard.",
+  "type": "object",
+  "required": [
+    "warningId",
+    "campaignId",
+    "severity",
+    "riskScore",
+    "targetSector",
+    "title",
+    "summary",
+    "iocHashes",
+    "recommendedMitigations",
+    "issuedAt"
+  ],
+  "properties": {
+    "warningId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for this early-warning alert."
+    },
+    "campaignId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Associated correlated campaign ID."
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Alert severity tier derived from campaign riskScore and sector exposure."
+    },
+    "riskScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Predicted risk score (0-100) for the target sector."
+    },
+    "targetSector": {
+      "type": "string",
+      "enum": [
+        "banking",
+        "telecom",
+        "healthcare",
+        "government",
+        "energy",
+        "enterprise",
+        "all"
+      ],
+      "description": "Primary sector warned by this alert."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Concise alert headline for SOC analysts."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Actionable description of the threat pattern without exposing reporting organizations."
+    },
+    "iocHashes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-fA-F0-9]{64}$"
+      },
+      "description": "Verified IOC SHA-256 hashes linked to this warning."
+    },
+    "recommendedMitigations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Concrete defensive actions (e.g., block domain, sinkhole C2 IP, enforce MFA)."
+    },
+    "cardanoTxHashes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-fA-F0-9]{64}$"
+      },
+      "description": "Cardano Preprod transaction hashes anchoring the underlying threat submissions."
+    },
+    "zkVerified": {
+      "type": "boolean",
+      "description": "True when all contributing IOC submissions passed Midnight ZK membership verification."
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp when the warning was issued."
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional ISO 8601 UTC expiration timestamp for time-sensitive warnings."
+    }
+  },
+  "additionalProperties": false
+}

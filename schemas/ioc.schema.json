@@ -15,6 +15,24 @@
       "pattern": "^[a-fA-F0-9]{64}$",
       "description": "SHA-256 hash of the sanitized Indicator of Compromise (domain, IP, URL, or file hash)."
     },
+    "iocType": {
+      "type": "string",
+      "enum": [
+        "domain",
+        "ip",
+        "url",
+        "file_hash",
+        "email_pattern",
+        "asn",
+        "other"
+      ],
+      "description": "Type of observable represented by the IOC."
+    },
+    "sanitizedValue": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "Defanged/sanitized observable (e.g. hxxps://evil[.]example) stripped of any victim PII or internal infrastructure identifiers."
+    },
     "category": {
       "type": "string",
       "enum": [
@@ -28,6 +46,28 @@
       ],
       "description": "Threat category of the submitted indicator."
     },
+    "targetSector": {
+      "type": "string",
+      "enum": [
+        "banking",
+        "telecom",
+        "healthcare",
+        "government",
+        "energy",
+        "enterprise",
+        "other"
+      ],
+      "description": "Targeted industry sector (selectively disclosed without naming the reporting organization)."
+    },
+    "mitreTechniques": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^T[0-9]{4}(\\.[0-9]{3})?$"
+      },
+      "uniqueItems": true,
+      "description": "Optional MITRE ATT&CK technique IDs (e.g., T1566, T1071.001)."
+    },
     "timestamp": {
       "type": "string",
       "format": "date-time",
@@ -35,7 +75,13 @@
     },
     "zkProof": {
       "type": "string",
+      "minLength": 1,
       "description": "Midnight zero-knowledge proof attesting valid member submission without revealing organization identity."
+    },
+    "zkNullifier": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Deterministic Midnight nullifier preventing duplicate spam submissions by the same member for the same IOC."
     },
     "txHash": {
       "type": "string",
@@ -44,6 +90,7 @@
     },
     "campaignId": {
       "type": "string",
+      "minLength": 1,
       "description": "Identifier of the correlated attack campaign assigned by the AI/GNN engine."
     },
     "riskScore": {
