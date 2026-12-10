@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cybershield.exchange/schemas/ioc.schema.json",
+  "title": "CyberShield IOC Submission & Alert Schema",
+  "description": "Shared JSON schema for privacy-preserving threat intelligence indicators across Midnight, Cardano, AI/GNN engine, Backend, and Frontend.",
+  "type": "object",
+  "required": [
+    "iocHash",
+    "category",
+    "timestamp"
+  ],
+  "properties": {
+    "iocHash": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "SHA-256 hash of the sanitized Indicator of Compromise (domain, IP, URL, or file hash)."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "phishing",
+        "malware",
+        "c2",
+        "ransomware",
+        "credential_stuffing",
+        "ddos",
+        "other"
+      ],
+      "description": "Threat category of the submitted indicator."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of indicator detection/submission."
+    },
+    "zkProof": {
+      "type": "string",
+      "description": "Midnight zero-knowledge proof attesting valid member submission without revealing organization identity."
+    },
+    "txHash": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$",
+      "description": "Cardano Preprod transaction hash anchoring the IOC submission."
+    },
+    "campaignId": {
+      "type": "string",
+      "description": "Identifier of the correlated attack campaign assigned by the AI/GNN engine."
+    },
+    "riskScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "AI-computed risk/severity score (0-100) for early-warning prioritization."
+    }
+  },
+  "additionalProperties": false
+}
