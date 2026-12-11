@@ -53,7 +53,7 @@
 
 ### 3. Configure Testnet Wallets & Keys
 Update `.env` (copied from `.env.example`) with your:
-- **Cardano Preprod** Blockfrost key & 24-word mnemonic
+- **Cardano Preprod** 24-word testnet mnemonic & relayer key hash (Koios requires no API key for public access)
 - **Midnight Testnet** wallet seed & local proof server URL (`http://localhost:6300`)
 
 ---
