@@ -69,6 +69,27 @@ class TestAiEngineApi:
         assert len(warnings.json()) >= 1
         jsonschema.validate(instance=warnings.json()[0], schema=WARNING_SCHEMA)
 
+        sev = warnings.json()[0]["severity"]
+        filtered = client.get("/warnings", params={"severity": sev})
+        assert filtered.status_code == 200
+        assert len(filtered.json()) >= 1
+
+    def test_lifespan_loads_remote_feeds_when_enabled(self, tmp_path: Path, monkeypatch) -> None:
+        from app.normalizer import FeedIngestor
+
+        called = {"count": 0}
+
+        def fake_refresh(self, timeout_seconds: float = 8.0):
+            called["count"] += 1
+            return dict(self.stats)
+
+        monkeypatch.setattr(FeedIngestor, "refresh_remote_feeds", fake_refresh)
+        app = create_app(cache_dir=tmp_path, load_remote_feeds=True)
+        with TestClient(app) as client:
+            resp = client.get("/health")
+            assert resp.status_code == 200
+        assert called["count"] == 1
+
     def test_correlate_rejects_invalid_ip_with_422(self, tmp_path: Path) -> None:
         app = create_app(cache_dir=tmp_path, load_remote_feeds=False)
         client = TestClient(app)

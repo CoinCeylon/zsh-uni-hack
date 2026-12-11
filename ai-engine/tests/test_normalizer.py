@@ -58,6 +58,13 @@ class TestCanonicalization:
     def test_defang_ioc_sanitizes_domains_and_ips(self) -> None:
         assert defang_ioc("example-phish.com", "domain") == "example-phish[.]com"
         assert defang_ioc("198.51.100.10", "ip") == "198[.]51[.]100[.]10"
+        assert defang_ioc("evil.com/login/auth", "url") == "evil[.]com/login/auth"
+        assert defang_ioc("custom-token", "other") == "custom-token"
+
+    def test_canonicalize_other_and_invalid_domain(self) -> None:
+        assert canonicalize_ioc("  Custom-Pattern  ", "other") == "custom-pattern"
+        with pytest.raises(ValueError):
+            canonicalize_ioc("localhost", "domain")
 
     def test_normalize_ioc_payload_matches_schema(self) -> None:
         payload = normalize_ioc_payload(
@@ -134,3 +141,59 @@ class TestFeedIngestor:
         assert ingestor.stats["feodo"] == 2
         assert ingestor.lookup("bad-phish-one.xyz")[0]["source"] == "phishing_db"
         assert ingestor.lookup("162.243.103.246")[0]["source"] == "feodo"
+
+    def test_load_cached_urlhaus_phishtank_and_malformed_lines(self, tmp_path: Path) -> None:
+        (tmp_path / "urlhaus_recent.csv").write_text(
+            'short,row\n"1","2","not-a-domain","online","phishing","exe","tag","ref","u"\n'
+            '"2","2026-12-10","https://cached-urlhaus.example/bin","online","malware","exe","elf","ref","u"\n',
+            encoding="utf-8",
+        )
+        (tmp_path / "phishtank_online.json").write_text(
+            json.dumps([{"url": ""}, {"url": "bad-host"}, {"phish_id": "2", "url": "https://cached-phish.example/"}]),
+            encoding="utf-8",
+        )
+        (tmp_path / "openphish_feed.txt").write_text("bad-host\nhttps://cached-openphish.example/\n", encoding="utf-8")
+        (tmp_path / "phishing_domains_active.txt").write_text("bad-host\nlimit-one.example\nlimit-two.example\n", encoding="utf-8")
+        (tmp_path / "feodo_ipblocklist.txt").write_text("not-an-ip\n192.0.2.99\n", encoding="utf-8")
+        (tmp_path / "tranco_top1m.csv").write_text("badrow\n1,bad-host\n2,valid-site.org\n3,second-site.org\n", encoding="utf-8")
+
+        ingestor = FeedIngestor(cache_dir=tmp_path)
+        ingestor.load_cached_feeds()
+        assert ingestor.stats["urlhaus"] == 1
+        assert ingestor.stats["phishtank"] == 1
+        assert ingestor.ingest_phishtank_json("{}") == 0
+        assert ingestor.ingest_domain_blocklist_txt("a.example\nb.example\n", source="custom", limit=1) == 1
+        assert ingestor.load_tranco_benign_domains(limit=1) == ["valid-site.org"]
+
+    def test_refresh_remote_feeds_handles_success_and_network_errors(self, tmp_path: Path, monkeypatch) -> None:
+        import httpx
+
+        class FakeResp:
+            def __init__(self, text: str, status_code: int = 200) -> None:
+                self.text = text
+                self.status_code = status_code
+
+            def raise_for_status(self) -> None:
+                if self.status_code >= 400:
+                    raise httpx.HTTPStatusError("err", request=None, response=None)  # type: ignore[arg-type]
+
+        class FakeClient:
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args) -> None:
+                return None
+
+            def get(self, url: str) -> FakeResp:
+                if "openphish" in url:
+                    return FakeResp("https://remote-phish.example/login\n")
+                return FakeResp("error", status_code=503)
+
+        monkeypatch.setattr(httpx, "Client", FakeClient)
+        ingestor = FeedIngestor(cache_dir=tmp_path)
+        stats = ingestor.refresh_remote_feeds()
+        assert stats["openphish"] == 1
+        assert ingestor.lookup("remote-phish.example")[0]["source"] == "openphish"

@@ -1,9 +1,12 @@
+import sys
 from pathlib import Path
+
+import networkx as nx
 
 from app.correlator import ThreatCorrelator
 from app.gnn_model import ExperimentalGNN
 from app.normalizer import FeedIngestor
-from app.train_gnn import build_training_dataset, train_and_save_weights
+from app.train_gnn import build_training_dataset, main as train_main, train_and_save_weights
 
 
 class TestGnnTraining:
@@ -68,3 +71,52 @@ class TestGnnTraining:
         assert x_nbr.shape[1] == 5
         assert len(labels) >= 20
         assert set(labels.tolist()).issubset({0.0, 1.0})
+
+    def test_torch_training_save_only_if_better_and_cli_main(self, tmp_path: Path, monkeypatch) -> None:
+        weights_path = tmp_path / "torch_weights.npz"
+        res_torch = train_and_save_weights(
+            output_path=weights_path,
+            cache_dir=tmp_path,
+            epochs=80,
+            backend="torch",
+            max_per_class=50,
+            save_only_if_better=True,
+        )
+        assert res_torch["backend"] == "torch"
+        assert res_torch["saved"] is True
+
+        # Re-run with 1 epoch and save_only_if_better=True so worse model is not saved
+        res_worse = train_and_save_weights(
+            output_path=weights_path,
+            cache_dir=tmp_path,
+            epochs=1,
+            lr=0.0001,
+            backend="numpy",
+            max_per_class=50,
+            save_only_if_better=True,
+        )
+        assert res_worse["saved"] is False
+        assert res_worse["prev_val_metrics"] is not None
+
+        cli_out = tmp_path / "cli_weights.npz"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["train_gnn", "--backend", "numpy", "--epochs", "20", "--max-per-class", "50", "--output", str(cli_out)],
+        )
+        train_main()
+        assert cli_out.exists()
+
+    def test_gnn_fallback_initialization_empty_and_numpy_scoring(self, tmp_path: Path) -> None:
+        untrained = ExperimentalGNN(weights_path=tmp_path / "missing.npz")
+        assert untrained.weights_loaded is False
+
+        g = nx.Graph()
+        g.add_node("n1", corroborationCount=2, externalFeedMatch=True, sectorCount=2)
+        g.add_node("n2", corroborationCount=1, externalFeedMatch=False, sectorCount=1)
+        g.add_edge("n1", "n2", weight=0.7)
+
+        assert untrained.score_campaign(g, []) == 0.0
+        assert untrained.score_campaign(g, ["nonexistent"]) == 0.0
+        score = untrained._score_with_numpy(g, ["n1", "n2"])  # noqa: SLF001
+        assert 0.0 <= score <= 100.0
