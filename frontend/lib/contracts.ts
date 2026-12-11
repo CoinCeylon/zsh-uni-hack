@@ -40,6 +40,8 @@ export type Campaign = {
   sector: Sector | 'All sectors';
   indicators: Indicator[];
   evidence: Evidence[];
+  zkVerified?: boolean;
+  transactions?: Pick<Receipt, 'txHash' | 'demo'>[];
   graph?: { nodes: { id: string; label: string; type: string }[]; edges: { id: string; source: string; target: string; evidenceId?: string }[] };
 };
 export type Warning = {

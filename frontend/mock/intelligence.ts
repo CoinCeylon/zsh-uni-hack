@@ -125,11 +125,28 @@ function campaignsFor(user: Account) {
   return [...publishedCampaigns(), ...fixtures.campaigns].filter((campaign) => user.role === 'admin' || visibleWarnings.has(campaign.id));
 }
 
+function transaction({ txHash, demo }: Receipt) {
+  return { txHash, demo };
+}
+
 export function campaign(id: string, user?: Account, tracking?: string) {
-  if (tracking && [...state.submissions.values()].some((record) => record.campaignId === id && record.tokenHash === hash(tracking))) {
-    return publishedCampaigns().find((record) => record.id === id);
+  const tracked = tracking && published().find((record) => record.campaignId === id && record.tokenHash === hash(tracking));
+  if (tracked) {
+    const record = publishedCampaigns().find((item) => item.id === id);
+    return record && { ...record, zkVerified: true, transactions: [transaction(tracked.receipt)] };
   }
-  return user && campaignsFor(user).find((record) => record.id === id);
+  const record = user && campaignsFor(user).find((item) => item.id === id);
+  if (!user || !record) return undefined;
+  const related = warnings(user).filter((warning) => warning.campaignId === id);
+  const outcomes = related.flatMap((warning) => warning.proofVerified === undefined ? [] : [warning.proofVerified]);
+  const receipts = related.flatMap(({ receiptId }) => {
+    const item = receiptId && receipt(receiptId, user);
+    return item ? [[item.txHash, transaction(item)] as const] : [];
+  });
+  return {
+    ...record, zkVerified: outcomes.length ? outcomes.every(Boolean) : undefined,
+    transactions: receipts.length ? [...new Map(receipts).values()] : undefined,
+  };
 }
 
 export function receipt(id: string, user?: Account, tracking?: string) {

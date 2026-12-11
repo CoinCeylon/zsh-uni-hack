@@ -1,10 +1,11 @@
 'use client';
-import { AlertCircle, ArrowLeft, ArrowUpRight, Check, Circle, Crosshair, Fingerprint, Link2, Minus, Plus, Search, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowUpRight, Check, Circle, Fingerprint, Search } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, message, trackingOptions } from '../lib/api';
 import { stages, type Activity, type Campaign, type Indicator, type Receipt, type Submission, type Warning } from '../lib/contracts';
 import { WarningTable } from './dashboard';
-import { Badge, Empty, ErrorNotice, Loading, Panel, TextAction, dateTime, label } from './ui';
+import { CampaignGraph } from './campaign-graph';
+import { LogoMark, Badge, Empty, ErrorNotice, Loading, Panel, TextAction, dateTime, label } from './ui';
 
 type Open = (view: string) => void;
 
@@ -71,7 +72,7 @@ function Filter({ name, value, options, onChange }: { name: string; value: strin
 }
 
 function Verification({ verified, receiptId, open }: { verified?: boolean; receiptId?: string; open: Open }) {
-  return <Panel title="Verification" action={<span className="stat-icon teal"><ShieldCheck size={20} /></span>}>
+  return <Panel title="Verification" action={<span className="stat-icon teal"><LogoMark size={20} /></span>}>
     <div className="panel-copy">
       <dl className="details"><dt>Midnight proof</dt><dd>{verified === undefined ? 'Unavailable' : verified ? 'Verified by service' : 'Verification failed'}</dd>
         <dt>Cardano receipt</dt><dd>{receiptId ? 'Receipt available' : 'Unavailable'}</dd></dl>
@@ -99,44 +100,22 @@ export function WarningDetail({ id, open }: { id: string; open: Open }) {
   </>;
 }
 
-function CampaignGraph({ campaign }: { campaign: Campaign }) {
-  const [selected, select] = useState<string>();
-  const [zoom, setZoom] = useState(1);
-  const graph = campaign.graph;
-  const nodes = graph?.nodes ?? [];
-  const edges = graph?.edges ?? [];
-  const positions = new Map(nodes.map((node, index) => {
-    const angle = 2 * Math.PI * index / nodes.length - Math.PI / 2;
-    return [node.id, { x: 50 + 31 * Math.cos(angle), y: 52 + 34 * Math.sin(angle) }];
-  }));
-  const chosen = campaign.evidence.find((item) => item.id === selected);
-  return <Panel title="Relationship graph" description="Select a relationship to inspect its evidence." action={<Crosshair size={18} />}>
-    {nodes.length ? <>
-      <div className="network">
-        <div className="graph-controls"><button className="icon-button" aria-label="Zoom in" onClick={() => setZoom(Math.min(1.4, zoom + 0.2))}><Plus size={17} /></button>
-          <button className="icon-button" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.6, zoom - 0.2))}><Minus size={17} /></button>
-          <button className="secondary-button" onClick={() => setZoom(1)}>Fit</button></div>
-        <div className="network-drawing" style={{ transform: 'scale(' + zoom + ')' }}>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{edges.map((edge) => {
-            const a = positions.get(edge.source);
-            const b = positions.get(edge.target);
-            if (!a || !b) return null;
-            return <line key={edge.id} x1={a.x} x2={b.x} y1={a.y} y2={b.y} className={selected === edge.evidenceId ? 'selected' : ''} vectorEffect="non-scaling-stroke" />;
-          })}</svg>
-          {nodes.map((node) => { const point = positions.get(node.id)!; return <div className="network-node" key={node.id} style={{ left: point.x + '%', top: point.y + '%' }}>
-            <span><Crosshair size={16} /></span><small>{node.label}</small>
-          </div>; })}
-          {edges.map((edge) => {
-            const a = positions.get(edge.source);
-            const b = positions.get(edge.target);
-            if (!a || !b || !edge.evidenceId) return null;
-            return <button className="edge-button" key={edge.id} aria-label={'Inspect relationship between ' + (nodes.find((node) => node.id === edge.source)?.label ?? edge.source) + ' and ' + (nodes.find((node) => node.id === edge.target)?.label ?? edge.target)} aria-pressed={selected === edge.evidenceId}
-              style={{ left: (a.x + b.x) / 2 + '%', top: (a.y + b.y) / 2 + '%' }} onClick={() => select(edge.evidenceId)}><Link2 size={13} /></button>;
-          })}
-        </div>
-      </div>
-      {chosen && <div className="panel-copy evidence-selected" aria-live="polite"><strong>{chosen.relation}</strong><p>{chosen.summary}</p></div>}
-    </> : <Empty text="Graph topology is unavailable. Review the campaign evidence below." />}
+function CampaignVerification({ campaign }: { campaign: Campaign }) {
+  const transactions = campaign.transactions?.filter(({ txHash }) => /^[a-f\d]{64}$/i.test(txHash)) ?? [];
+  return <Panel title="Campaign verification" action={<span className="stat-icon teal"><LogoMark size={20} /></span>}>
+    <div className="panel-copy">
+      <dl className="details">
+        <dt>Midnight proof</dt><dd>{campaign.zkVerified === undefined ? 'Unavailable' : campaign.zkVerified ? 'Verified by service' : 'Verification failed'}</dd>
+        <dt>Confidence state</dt><dd><Badge value={campaign.confidence} /></dd>
+      </dl>
+      <h3>Cardano Preprod transactions</h3>
+      {transactions.length ? <ul className="transaction-list">{transactions.map(({ txHash, demo }) => <li key={txHash}>
+        <a className="text-action" href={'https://preprod.cardanoscan.io/transaction/' + txHash} target="_blank" rel="noopener noreferrer">
+          <code>{txHash}</code><ArrowUpRight size={15} />
+        </a>
+        {demo && <small className="small-muted">Simulated transaction · may be absent from Cardanoscan</small>}
+      </li>)}</ul> : <p>No transaction reference is available.</p>}
+    </div>
   </Panel>;
 }
 
@@ -146,14 +125,13 @@ export function CampaignDetail({ id, open, token }: { id: string; open: Open; to
     <Back open={open} to="dashboard" text="Back to overview" />
     <ResourceState data={data} error={error}>{data && <>
       <header className="page-header"><div><h1>{label(data.name)}</h1><p>{label(data.category)} · {data.sector} · {data.id.toUpperCase()}</p></div><Badge value={data.confidence} /></header>
+      <CampaignGraph campaign={data} />
       <div className="form-layout">
-        <CampaignGraph campaign={data} />
         <Panel title="Campaign summary"><div className="panel-copy"><p>{data.summary}</p><dl className="details">
           <dt>Confidence</dt><dd>{Math.round(data.score * 100)}%</dd><dt>First observed</dt><dd>{dateTime(data.firstSeen)}</dd><dt>Last observed</dt><dd>{dateTime(data.lastSeen)}</dd><dt>Indicators</dt><dd>{data.indicators.length}</dd>
         </dl></div></Panel>
+        <CampaignVerification campaign={data} />
       </div>
-      <Panel title="Campaign evidence">{data.evidence.length ? <div className="table-wrap"><table><thead><tr><th>Relationship</th><th>Explanation</th><th>Weight</th></tr></thead>
-        <tbody>{data.evidence.map((item) => <tr key={item.id}><td>{item.relation}</td><td>{item.summary}</td><td>{Math.round(item.weight * 100)}%</td></tr>)}</tbody></table></div> : <Empty text="Evidence is unavailable for this campaign." />}</Panel>
       <Panel title="Associated indicators">{data.indicators.length ? <IndicatorTable indicators={data.indicators} /> : <Empty text="No indicator summaries are available." />}</Panel>
     </>}</ResourceState>
   </>;

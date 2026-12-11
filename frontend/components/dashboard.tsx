@@ -1,6 +1,6 @@
-import { Activity, ArrowRight, BellRing, Crosshair, Radio, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { Activity, ArrowRight, BellRing, Crosshair, Radio, TriangleAlert } from 'lucide-react';
 import type { Warning, WorkspaceSummary } from '../lib/contracts';
-import { Badge, Empty, Panel, TextAction, dateTime } from './ui';
+import { LogoMark, Badge, Empty, Panel, TextAction, dateTime } from './ui';
 
 type Props = {
   data: WorkspaceSummary;
@@ -46,7 +46,7 @@ export function Dashboard({ data, open, admin }: Props) {
     { icon: BellRing, value: data.counts.warnings, title: 'Open warnings', note: 'Within your access scope', color: 'blue' },
     { icon: TriangleAlert, value: data.counts.critical, title: 'Critical warnings', note: 'Priority review', color: 'red' },
     { icon: Crosshair, value: data.counts.campaigns, title: 'Linked campaigns', note: 'With investigation context', color: 'teal' },
-    { icon: ShieldCheck, value: data.counts.verified, title: 'Verified warnings', note: 'Midnight outcome available', color: 'purple' },
+    { icon: LogoMark, value: data.counts.verified, title: 'Verified warnings', note: 'Midnight outcome available', color: 'purple' },
   ];
   return <>
     <header className="page-header"><div><h1>Threat overview</h1><p>Monitor warnings, investigate campaigns, and share threat intelligence.</p></div><span className="status-pill"><Radio size={15} /> {admin ? 'Consortium scope' : 'Sector monitoring'}</span></header>

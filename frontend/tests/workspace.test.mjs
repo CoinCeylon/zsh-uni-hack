@@ -90,3 +90,17 @@ test('two anonymous indicators can publish a sector warning with graph evidence'
   const audit = await (await request('admin/activity', { cookie: admin })).json();
   assert.ok(audit.some((item) => item.kind === 'Warning' && item.reference === warning.id));
 });
+
+test('campaign detail supplies scoped proof and transaction evidence', async () => {
+  const headers = { cookie: await demo('analyst') };
+  assert.equal((await request('campaigns/cmp-16', headers)).status, 404);
+  const payload = await (await request('campaigns/cmp-24', headers)).json();
+  assert.equal(payload.zkVerified, true);
+  assert.equal(payload.transactions.length, 1);
+  assert.match(payload.transactions[0].txHash, /^[a-f0-9]{64}$/);
+  assert.equal(payload.transactions[0].demo, true);
+  assert.ok(payload.graph.edges.every((edge) => payload.evidence.some((item) => item.id === edge.evidenceId)));
+  const unrelated = await (await request('campaigns/cmp-19', headers)).json();
+  assert.equal(unrelated.zkVerified, undefined);
+  assert.equal(unrelated.transactions, undefined);
+});

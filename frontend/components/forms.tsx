@@ -3,6 +3,7 @@ import { ArrowRight, ClipboardCopy, Fingerprint, Mail, Send, UserRound } from 'l
 import { useState, type FormEvent } from 'react';
 import { api, message, mockProof, post } from '../lib/api';
 import { categories, indicatorTypes, sectors, type Account } from '../lib/contracts';
+import { detectionTimestamp, localDateTime } from '../lib/detection-time.mjs';
 import { ErrorNotice, Panel, label } from './ui';
 
 export type Tracking = { id: string; trackingToken: string };
@@ -15,6 +16,7 @@ const examples: Record<DemoOrg, string> = {
 
 export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepted: (result: Tracking) => void }) {
   const [sample, setSample] = useState('');
+  const [detection, setDetection] = useState({ date: '', time: '' });
   const [issues, setIssues] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,7 +24,7 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const fields = ['type', 'value', 'category', 'detectedAt'];
+    const fields = ['type', 'value', 'category', 'detectionDate', 'detectionTime'];
     const missing = fields.filter((field) => !String(form.get(field) ?? '').trim());
     setIssues(missing);
     setError('');
@@ -30,14 +32,14 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
     const type = String(form.get('type'));
     const value = String(form.get('value')).trim();
     const category = String(form.get('category'));
-    const date = new Date(String(form.get('detectedAt')));
-    if (Number.isNaN(date.getTime())) return setError('Enter a valid detection date and time.');
+    const detectedAt = detectionTimestamp(detection.date, detection.time);
+    if (!detectedAt) return setError('Enter a valid local detection date and time.');
     const sector = form.get('sector') || undefined;
     const techniques = String(form.get('techniques') || '').trim().split(/[\s,]+/).filter(Boolean);
     setBusy(true);
     try {
       const result = await post<Tracking>('threats/submit', {
-        type, value, category, detectedAt: date.toISOString(), sector,
+        type, value, category, detectedAt, sector,
         techniques: techniques.length ? techniques : undefined,
         proof: mockProof(),
       }, { credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -62,10 +64,22 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
             <label>Threat category *<select name="category" defaultValue="phishing" required aria-invalid={invalid('category')}>{categories.map((item) => <option key={item} value={item}>{label(item)}</option>)}</select></label>
           </div>
           <label>Sanitized indicator *<input name="value" placeholder="example[.]test" value={sample} onChange={(event) => setSample(event.target.value)} maxLength={512} required aria-invalid={invalid('value')} /></label>
-          <div className="field-grid">
-            <label>Detected at *<input name="detectedAt" type="datetime-local" required aria-invalid={invalid('detectedAt')} /></label>
-            <label>Target sector<select name="sector" defaultValue={demoOrg ? 'Healthcare' : ''}><option value="">No sector specified</option>{sectors.map((sector) => <option key={sector}>{sector}</option>)}</select></label>
-          </div>
+          <fieldset className="detection-fields" aria-describedby="detection-help">
+            <legend>Detected at *</legend>
+            <div className="detection-controls">
+              <label>Date<input name="detectionDate" type="date" value={detection.date} required aria-invalid={invalid('detectionDate')}
+                onChange={(event) => setDetection({ ...detection, date: event.target.value })} /></label>
+              <label>Time<input name="detectionTime" type="time" step={1} value={detection.time} required aria-invalid={invalid('detectionTime')}
+                onChange={(event) => setDetection({ ...detection, time: event.target.value })} /></label>
+              <button type="button" className="secondary-button" onClick={() => {
+                setDetection(localDateTime(new Date()));
+                setIssues((fields) => fields.filter((field) => field !== 'detectionDate' && field !== 'detectionTime'));
+                setError('');
+              }}>Now</button>
+            </div>
+            <p id="detection-help" className="small-muted">Type directly in the Time field or use its picker. Times are local.</p>
+          </fieldset>
+          <label>Target sector<select name="sector" defaultValue={demoOrg ? 'Healthcare' : ''}><option value="">No sector specified</option>{sectors.map((sector) => <option key={sector}>{sector}</option>)}</select></label>
           <label>MITRE ATT&CK techniques<input name="techniques" placeholder="T1566, T1078" /></label>
           <div className="form-actions"><button className="primary-button" disabled={busy}><Send size={16} />{busy ? 'Submitting…' : 'Submit indicator'}</button>
           {demoOrg && <button type="button" className="secondary-button" onClick={() => setSample(examples[demoOrg])}>Use demo indicator</button>}</div>

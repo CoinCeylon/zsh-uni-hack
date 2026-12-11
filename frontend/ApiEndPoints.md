@@ -219,6 +219,7 @@ type Campaign = {
   id: string; name: string; category: string; summary: string; confidence: Confidence;
   score: number; firstSeen: string; lastSeen: string; sector: WarningSector;
   indicators: Indicator[]; evidence: Evidence[];
+  zkVerified?: boolean; transactions?: { txHash: string; demo?: boolean }[];
   graph?: {
     nodes: { id: string; label: string; type: string }[];
     edges: { id: string; source: string; target: string; evidenceId?: string }[];
@@ -244,6 +245,7 @@ type WorkspaceSummary = {
 ```
 
 - `Indicator.hash`, `Receipt.txHash`, and `Receipt.commitment` are 64-character hexadecimal values in the mock. Return the safe defanged indicator in `Indicator.value`. `corroboration` and counts are nonnegative integers. `Campaign.score` and `Evidence.weight` are 0–1 fractions.
+- Campaign detail may include the server-projected `zkVerified` result and authorized `transactions`. For a session, the mock uses explicit outcomes and receipts from visible warnings. For an anonymous tracking token, the mock exposes only its linked submission’s proof result and receipt. The UI labels simulated hashes and derives Cardanoscan Preprod URLs from valid transaction hashes.
 - Graph edge `source` and `target` are IDs from `nodes`. If `evidenceId` is provided, it resolves to an entry in the same campaign's `evidence` array. If per-edge evidence is unavailable, campaign-level evidence remains usable.
 - In the dashboard, `volume` runs oldest to newest and `day` is a short weekday label. `high` counts high and critical warnings, and `other` counts medium and low warnings. `counts.verified` counts warnings whose `proofVerified` is true. The mock includes synthetic historical chart data.
 - For `Activity.kind: "Submission"`, `reference` is a submission ID. For `"Warning"`, it is a warning ID. The mock account rows omit a reference. Keep account audit entries separate from anonymous submission data.

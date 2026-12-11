@@ -1,12 +1,17 @@
-import { ArrowDownRight, ArrowUpRight, CircleAlert, LoaderCircle, ShieldCheck } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowDownRight, ArrowUpRight, CircleAlert, LoaderCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 export const label = (value: string) => value.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase());
 export const dateTime = (value: string) =>
   new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(new Date(value)) + ' UTC';
 
+export function LogoMark({ size, className }: { size: number; className?: string }) {
+  return <Image src="/cybersecurity-logo.svg" width={size} height={size} alt="" className={className} unoptimized />;
+}
+
 export function Brand() {
-  return <div className="brand"><span className="brand-mark"><ShieldCheck size={23} /></span><div>CyberShield<span>EXCHANGE</span></div></div>;
+  return <div className="brand"><span className="brand-mark"><LogoMark size={54} /></span><div>CyberShield<span>EXCHANGE</span></div></div>;
 }
 export function Badge({ value }: { value: string }) {
   return <span className={'badge ' + value.toLowerCase().replaceAll(' ', '-')}><i />{label(value)}</span>;

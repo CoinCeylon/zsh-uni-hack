@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, ArrowUpRight, Bell, ChevronDown, CircleHelp, Crosshair, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, ShieldCheck, UserRound, UserRoundPlus } from 'lucide-react';
+import { Activity, ArrowUpRight, Bell, ChevronDown, CircleHelp, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, UserRound, UserRoundPlus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, message, post } from '../lib/api';
@@ -214,7 +214,8 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
     <aside className={menu ? 'sidebar is-open' : 'sidebar'}>
       <Brand />
-      <div className="workspace-switch"><span className="workspace-icon"><ShieldCheck size={18} /></span><span><strong>Consortium workspace</strong><small>{admin ? 'Administrator' : account.sector}</small></span></div>
+
+      {/* <div className="workspace-switch"><span className="workspace-icon"><LogoMark size={18} /></span><span><strong>Consortium workspace</strong><small>{admin ? 'Administrator' : account.sector}</small></span></div> */}
       <nav aria-label="Workspace"><div className="nav-label">Workspace</div>{renderNav(navigation)}
         {admin && <><div className="nav-label">Administration</div>{renderNav(adminNavigation)}</>}</nav>
       <div className="sidebar-bottom">
@@ -226,7 +227,7 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
     <div className="main-shell">
       <header className="topbar">
         <div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}><Menu size={20} /></button>
-          <Crosshair size={17} /><span>Workspace</span><b>/</b><strong>{pageLabel}</strong></div>
+          <span>Workspace</span><b>/</b><strong>{pageLabel}</strong></div>
         <div className="top-actions">
           <span className={'connection ' + (connected ? 'online' : '')}><i />{connected ? 'Feed connected' : 'Connecting feed'}</span>
           {!admin && <div className="menu-anchor"><button className="icon-button bell-button" aria-label="Notifications" aria-expanded={showNotifications} onClick={() => {

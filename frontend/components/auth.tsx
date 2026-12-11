@@ -1,9 +1,9 @@
 'use client';
-import { ArrowRight, Building2, LockKeyhole, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Building2, LockKeyhole } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { Account, Role } from '../lib/contracts';
 import { message, post } from '../lib/api';
-import { Brand, ErrorNotice } from './ui';
+import { LogoMark, Brand, ErrorNotice } from './ui';
 
 export function SignInScreen({ invitation, onSignedIn, onDemo }: {
   invitation?: string; onSignedIn: (account: Account) => void; onDemo: (role: Role) => Promise<void>;
@@ -23,7 +23,7 @@ export function SignInScreen({ invitation, onSignedIn, onDemo }: {
       setBusy(false);
     }
   }
-  return <div className="auth-layout"><aside className="auth-banner"><Brand /><div><span className="hero-label"><span /> Consortium intelligence</span><h1>Shared intelligence.<br />Private by design.</h1><p>Investigate emerging campaigns and share defensive indicators with the consortium.</p></div><ShieldCheck size={168} strokeWidth={0.65} className="auth-watermark" /></aside>
+  return <div className="auth-layout"><aside className="auth-banner"><Brand /><div><span className="hero-label"><span /> Consortium intelligence</span><h1>Shared intelligence.<br />Private by design.</h1><p>Investigate emerging campaigns and share defensive indicators with the consortium.</p></div><LogoMark size={310} className="auth-watermark" /></aside>
     <main className="auth-main"><form className="auth-card" onSubmit={login}><span className="stat-icon teal"><LockKeyhole size={22} /></span>
       <h2>{invitation ? 'Activate your account' : 'Sign in to CyberShield'}</h2>
       <p>{invitation ? 'Enter the username and initial password from your invitation.' : 'Enter the credentials provided by your administrator.'}</p>
@@ -33,7 +33,7 @@ export function SignInScreen({ invitation, onSignedIn, onDemo }: {
       <button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} /></button>
       {!invitation && <div className="demo-buttons"><span>Explore with sample data</span>
         <button type="button" className="secondary-button" onClick={() => void onDemo('analyst').catch((cause) => setError(message(cause)))}><Building2 size={16} /> Analyst demo</button>
-        <button type="button" className="secondary-button" onClick={() => void onDemo('admin').catch((cause) => setError(message(cause)))}><ShieldCheck size={16} /> Admin demo</button></div>}
+        <button type="button" className="secondary-button" onClick={() => void onDemo('admin').catch((cause) => setError(message(cause)))}><LogoMark size={16} /> Admin demo</button></div>}
     </form></main></div>;
 }
 
