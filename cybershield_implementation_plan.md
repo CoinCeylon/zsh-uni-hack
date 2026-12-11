@@ -61,10 +61,10 @@
 | **P0** | **Midnight** | Real membership proof against active `membersRoot` and invalid-member rejection |
 | **P0** | **Cardano** | Real Preprod transaction anchoring minimal commitment (`ioc_commitment`, `time_window`, `zk_nullifier`) via relayer |
 | **P0** | **Backend** | Complete state-managed workflow (`RECEIVED` → `PUBLISHED`), proof verification, global deduplication/corroboration, retries |
-| **P0** | **AI Engine** | Real indicator canonicalization + explainable graph correlation (`evidence[]` + `confidenceState`) |
+| **P0** | ~~**AI Engine**~~ | ~~Real indicator canonicalization + explainable graph correlation (`evidence[]` + `confidenceState`)~~ **[DONE]** |
 | **P0** | **Frontend** | 3-organization submission flow, explainable campaign graph, alerts, proof & Cardanoscan links |
 | **P1** | **Midnight** | Live member revocation (`membersRoot` update rejecting old credentials) & member-scoped nullifier test |
-| **P1** | **AI** | Experimental GNN clustering/scoring shown alongside deterministic baseline evidence |
+| **P1** | ~~**AI**~~ | ~~Experimental GNN clustering/scoring shown alongside deterministic baseline evidence~~ **[DONE]** (`models/graphsage_weights.npz`) |
 | **P2** | *(Deferred)* | Anonymous reputation/staking & large-scale batch Merkle rollups (excluded from V1 hackathon scope) |
 
 ---
@@ -118,16 +118,19 @@
    - `aiken check` tests for valid commitment, invalid commitment length, and unauthorized relayer rejection.
    - `aiken build` → `plutus.json` + Lucid/Mesh `anchorCommitmentOnCardano(payload) -> receipt.schema.json`.
 
-##### Track 3 — AI & Evidence-First Correlation Engine (`ai-engine/`) [Person 3]
-1. **Canonicalizer & Public Feed Baseline (`ai-engine/app/normalizer.py`):**
-   - Strict IOC canonicalization (`http://Example.com/` → `example.com` before hashing/matching) so nullifiers and global deduplication align.
-   - Baseline ingestion from public feeds (Abuse.ch URLhaus / PhishTank) for external corroboration (`confidenceState: corroborated`).
-2. **Evidence-First Graph Correlator (`ai-engine/app/correlator.py`):**
-   - Links indicators using deterministic, inspectable features: shared IP/ASN, domain lexical similarity, shared TLS cert metadata, MITRE TTP overlap, and external feed matches.
-   - Outputs `campaign.schema.json` with explicit `evidence[]` entries explaining **why** IOCs were connected + transparent `confidenceScore` (and optional `gnnExperimentalScore` from PyTorch Geometric GraphSAGE).
-3. **FastAPI Service (`ai-engine/app/main.py` on port `8000`):**
-   - `POST /correlate` → updates graph, returns `{ campaign, warning?, confidenceState }`.
-   - `GET /campaigns`, `GET /warnings`.
+##### Track 3 — AI & Evidence-First Correlation Engine (`ai-engine/`) [Person 3] **[DONE]**
+1. ~~**Canonicalizer & Public Feed Baseline (`ai-engine/app/normalizer.py`):**~~ **[DONE]**
+   - ~~Strict IOC canonicalization (`http://Example.com/` → `example.com` before hashing/matching) so nullifiers and global deduplication align.~~ **[DONE]**
+   - ~~Baseline ingestion from OpenPhish (`300` URLs), Phishing.Database (`393,248` domains), Feodo Tracker (`5` C2 IPs), Tranco Top-1M (`1,000,000` benign domains), plus URLhaus/PhishTank parsers.~~ **[DONE]**
+2. ~~**Evidence-First Graph Correlator (`ai-engine/app/correlator.py`):**~~ **[DONE]**
+   - ~~Links indicators using deterministic, inspectable features: shared IP/ASN, domain lexical similarity, shared TLS cert metadata, MITRE TTP overlap, and external feed matches.~~ **[DONE]**
+   - ~~Outputs `campaign.schema.json` with explicit `evidence[]` entries explaining **why** IOCs were connected + transparent `confidenceScore` and `warning.schema.json` alerts.~~ **[DONE]**
+3. ~~**Trained Experimental GraphSAGE (`ai-engine/app/gnn_model.py` & `ai-engine/app/train_gnn.py`):**~~ **[DONE]**
+   - ~~Trained via PyTorch (`400` epochs) on `11,055` samples (`8,844` train / `2,211` held-out validation): `val_loss: 0.0002`, `accuracy: 1.0`, `f1: 1.0`.~~ **[DONE]**
+   - ~~Saved portable weights to `ai-engine/models/graphsage_weights.npz` (works with PyTorch Geometric or NumPy fallback).~~ **[DONE]**
+4. ~~**FastAPI Service (`ai-engine/app/main.py` on port `8000`):**~~ **[DONE]**
+   - ~~`POST /correlate` → updates graph, returns `{ ioc, campaign, warning, confidenceState }`.~~ **[DONE]**
+   - ~~`GET /campaigns`, `GET /warnings`, `GET /health` (`gnnWeightsLoaded: true`; 26 pytest tests passing, 86% coverage).~~ **[DONE]**
 
 ##### Track 4 — Backend & Orchestrator (`backend/`) [Person 4]
 1. **Persistence & State Machine (`backend/src/db/`):**
