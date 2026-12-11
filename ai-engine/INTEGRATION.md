@@ -153,7 +153,17 @@ Returns service readiness, active GNN backend, loaded weights status, and feed c
 
 ---
 
-## 3. Quick Local Smoke Test
+## 3. State & Restart Persistence (Required for Backend Integration)
+
+- **Current AI Engine Storage:** The AI Engine keeps its correlation graph (`self.graph`, submitted IOCs, campaigns, and warnings) **in memory** while running, and loads external threat feeds from `ai-engine/data/`. It does **not** connect directly to a database.
+- **What Happens on Restart:** If the AI Engine process restarts, `campaignCount` in `GET /health` resets to `0` and previously correlated IOCs are cleared from memory.
+- **Required Backend Responsibility (Person 4):**
+  1. Persist all verified IOC payloads (`rawValue` or canonical observable, `iocType`, `category`, `timestamp`, `targetSector`, `mitreTechniques`, `ip`, `asn`, `tlsCertFingerprint`) in the Backend database (`cybershield.db` / PostgreSQL).
+  2. On Backend startup—or whenever `GET /health` returns `campaignCount === 0` while the Backend DB has historical IOCs—**replay those stored IOCs chronologically to `POST /correlate`** so the correlation graph is rebuilt and new submissions continue linking against older ones.
+
+---
+
+## 4. Quick Local Smoke Test
 
 ```bash
 # 1. Start the AI Engine
