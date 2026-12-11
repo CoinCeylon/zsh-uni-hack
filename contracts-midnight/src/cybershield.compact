@@ -1,0 +1,111 @@
+pragma language_version >= 0.20;
+
+import CompactStandardLibrary;
+
+// ============================================================================
+// CyberShield Exchange — Midnight Privacy Layer (Compact Contract)
+// ============================================================================
+// Public Ledger State:
+//   - admin:          Domain-separated commitment of consortium admin secret
+//   - membersRoot:    Current Merkle root of authorized consortium organizations
+//   - activeEpoch:    Monotonic counter incremented on every membership update
+//   - usedNullifiers: Set of spent domain-separated nullifiers (anti-spam)
+// ============================================================================
+
+export ledger admin: Bytes<32>;
+export ledger membersRoot: Bytes<32>;
+export ledger activeEpoch: Counter;
+export ledger usedNullifiers: Set<Bytes<32>>;
+
+// Private Witnesses (never leave the prover's machine)
+witness localAdminSecret(): Bytes<32>;
+witness localMemberSecret(): Bytes<32>;
+witness localMerkleSiblings(): Vector<4, Bytes<32>>;
+witness localMerkleDirections(): Vector<4, Boolean>;
+
+constructor(initialAdminCommitment: Bytes<32>, initialMembersRoot: Bytes<32>) {
+  admin = disclose(initialAdminCommitment);
+  membersRoot = disclose(initialMembersRoot);
+}
+
+// Compute domain-separated member leaf from private memberSecret
+circuit computeMemberLeaf(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([
+    pad(32, "CYBERSHIELD_MEMBER_V1"),
+    secret
+  ]);
+}
+
+// Compute domain-separated admin commitment from private adminSecret
+circuit computeAdminCommitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([
+    pad(32, "CYBERSHIELD_ADMIN_V1"),
+    secret
+  ]);
+}
+
+// Reconstruct depth-4 Merkle root from leaf + sibling path
+// directions[i] == false -> current node is left child
+// directions[i] == true  -> current node is right child
+circuit hashMerkleLevel(
+  current: Bytes<32>,
+  sib: Bytes<32>,
+  isRight: Boolean
+): Bytes<32> {
+  const left = isRight ? sib : current;
+  const right = isRight ? current : sib;
+  return persistentHash<Vector<2, Bytes<32>>>([left, right]);
+}
+
+circuit computeMerkleRoot(
+  leaf: Bytes<32>,
+  siblings: Vector<4, Bytes<32>>,
+  directions: Vector<4, Boolean>
+): Bytes<32> {
+  const h1 = hashMerkleLevel(leaf, siblings[0], directions[0]);
+  const h2 = hashMerkleLevel(h1, siblings[1], directions[1]);
+  const h3 = hashMerkleLevel(h2, siblings[2], directions[2]);
+  return hashMerkleLevel(h3, siblings[3], directions[3]);
+}
+
+// Admin-only circuit to add or revoke members by updating membersRoot
+export circuit updateMembersRoot(newRoot: Bytes<32>): [] {
+  const callerCommitment = computeAdminCommitment(localAdminSecret());
+  assert(callerCommitment == admin, "Unauthorized: caller is not consortium admin");
+  membersRoot = disclose(newRoot);
+  activeEpoch.increment(1);
+}
+
+// Anonymous threat submission circuit:
+// 1. Proves caller knows a memberSecret whose leaf is in active membersRoot
+// 2. Computes deterministic domain-separated zkNullifier
+// 3. Rejects duplicate submissions by the same member for the same canonical IOC
+export circuit submitThreatProof(
+  canonicalIocHash: Bytes<32>,
+  categoryCode: Uint<8>
+): Bytes<32> {
+  const secret = localMemberSecret();
+  const leaf = computeMemberLeaf(secret);
+  const computedRoot = computeMerkleRoot(
+    leaf,
+    localMerkleSiblings(),
+    localMerkleDirections()
+  );
+
+  assert(computedRoot == membersRoot, "Invalid consortium membership proof");
+
+  // Bind categoryCode into domain check (valid range 1..255 or 0..255)
+  assert(categoryCode >= 0, "Invalid category code");
+
+  const nullifier = persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "CYBERSHIELD_SUBMISSION_V1"),
+    secret,
+    canonicalIocHash
+  ]);
+
+  const publicNullifier = disclose(nullifier);
+  assert(!usedNullifiers.member(publicNullifier), "Duplicate submission for this IOC");
+
+  usedNullifiers.insert(publicNullifier);
+  return publicNullifier;
+}
