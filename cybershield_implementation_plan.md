@@ -87,7 +87,7 @@
 - **Remaining Kickoff Tasks (Tagged by Owner):**
   - [ ] **[Person 1]** Run `./scripts/install_toolchains.sh` (or `compact update`) to verify `compact` CLI + `compactc`, and start Midnight Proof Server (`docker run -p 6300:6300 midnightnetwork/proof-server:latest`). See [`contracts-midnight/README.md`](contracts-midnight/README.md).
   - [ ] **[Person 1 & Person 4]** Provision & fund **Midnight Testnet** wallet seed (`tDUST` faucet) and set `MIDNIGHT_WALLET_SEED` in `.env`. See [`wallets/README.md`](wallets/README.md).
-  - [ ] **[Person 2 & Person 4]** Provision & fund **Cardano Preprod** wallet (`tADA` faucet) + **Blockfrost Preprod** API key, and set `CARDANO_WALLET_MNEMONIC` and `BLOCKFROST_PROJECT_ID` in `.env`. See [`contracts-cardano/README.md`](contracts-cardano/README.md) and [`wallets/README.md`](wallets/README.md).
+  - [x] **[Person 2 & Person 4]** Provision & fund **Cardano Preprod** wallet (`tADA` faucet) and configure the public Koios provider, with `CARDANO_WALLET_MNEMONIC` and `CARDANO_RELAYER_KEY_HASH` in `.env`. See [`contracts-cardano/README.md`](contracts-cardano/README.md) and [`wallets/README.md`](wallets/README.md).
 
 ---
 
@@ -107,16 +107,21 @@
    - Tests: 3 valid consortium members succeed; invalid member fails; revoked member fails using old state; duplicate submission by same member fails.
 
 ##### Track 2 — Cardano Settlement Layer (`contracts-cardano/`) [Person 2]
+
+**Implementation and standalone Preprod acceptance complete (2026-12-11).** 27 Aiken and 25 SDK tests passed; two independent synthetic commitments were confirmed and verified through Koios. See the [Cardano validation evidence](contracts-cardano/README.md#validation-status). Backend integration remains Track 4 work.
 1. **Aiken Smart Contract (`contracts-cardano/validators/ioc_registry.ak`):**
    - **Minimal Datum (`CommitmentDatum`):** `ioc_commitment: ByteArray` (salted 32-byte commitment), `category: ByteArray`, `time_window: Int`, `zk_nullifier: ByteArray`. *(No `submitter_pkh`, no `reputation_score`, no raw IOC or proof payload.)*
    - **Independent UTxO Design:** Each anchored submission creates an independent script UTxO (no shared single-UTxO bottleneck).
    - **Validator Rules:**
      - `ioc_commitment` and `zk_nullifier` must each be 32 bytes.
      - `time_window > 0`.
-     - Transaction must be signed by the authorized consortium relayer verification key hash (parameterized in validator).
+     - Hourly UTC Unix seconds and a category from the shared schema are required.
+     - Spending must be signed by the authorized consortium relayer verification key hash (parameterized in validator).
+   - **Creation Authentication (`validators/commitment_policy.ak`):** A separate parameterized minting policy requires the relayer signature, exactly one commitment-named marker at the registry address, and a matching inline datum. A spending validator alone cannot authenticate UTxO creation. Original issuance, not a later transfer of a marker, is the evidence for an authentic receipt.
 2. **Tests & Preprod Builder (`contracts-cardano/offchain/`):**
-   - `aiken check` tests for valid commitment, invalid commitment length, and unauthorized relayer rejection.
-   - `aiken build` → `plutus.json` + Lucid/Mesh `anchorCommitmentOnCardano(payload) -> receipt.schema.json`.
+   - `aiken check` tests positive and negative validation, minting and spending rules.
+   - `aiken build` → `plutus.json` + Lucid Evolution TypeScript package `anchorCommitmentOnCardano(payload) -> receipt.schema.json`.
+   - Backend-owned durable anchor store keeps the signed transaction before submission and serializes relayer operations; retry the same submission and signed bytes. See [`contracts-cardano/BACKEND_INTEGRATION.md`](contracts-cardano/BACKEND_INTEGRATION.md).
 
 ##### Track 3 — AI & Evidence-First Correlation Engine (`ai-engine/`) [Person 3] **[DONE]**
 1. ~~**Canonicalizer & Public Feed Baseline (`ai-engine/app/normalizer.py`):**~~ **[DONE]**
@@ -158,7 +163,7 @@
 
 #### Hours 12–24: Live Service Integration
 - [ ] Replace Backend mock Midnight adapter with live Midnight SDK + Proof Server (`localhost:6300`).
-- [ ] Replace Backend mock Cardano adapter with live Lucid/Mesh relayer submitting real Preprod transactions (`plutus.json` + Blockfrost).
+- [ ] Replace Backend mock Cardano adapter with live Lucid/Mesh relayer submitting real Preprod transactions (`plutus.json` + Koios).
 - [ ] Connect Backend → live AI/GNN FastAPI (`localhost:8000/correlate`) and verify schema compliance across all 5 JSON schemas.
 
 ---

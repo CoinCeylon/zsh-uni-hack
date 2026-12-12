@@ -1,0 +1,11 @@
+name = "cybershield/ioc-registry"
+version = "0.1.0"
+compiler = "v1.1.24"
+plutus = "v3"
+license = "Apache-2.0"
+description = "Authenticated independent IOC commitments for CyberShield Exchange"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v2.2.0"
+source = "github"

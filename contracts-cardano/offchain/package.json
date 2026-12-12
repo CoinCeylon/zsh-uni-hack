@@ -1,0 +1,38 @@
+{
+  "name": "@cybershield/cardano-settlement",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "coverage": "node --experimental-test-coverage --import tsx --test tests/*.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:offline": "node --experimental-strip-types --import ./tests/loader.mjs --test tests/anchor.test.ts tests/config.test.ts tests/core.test.ts tests/inspection.test.ts tests/file-store.test.ts",
+    "coverage:offline": "node --experimental-strip-types --import ./tests/loader.mjs --test --experimental-test-coverage --test-coverage-include=src/*.ts tests/anchor.test.ts tests/config.test.ts tests/core.test.ts tests/inspection.test.ts tests/file-store.test.ts",
+    "smoke:preprod": "npm run build && node --env-file=../../.env scripts/smoke-preprod.mjs",
+    "wallet:check": "npm run build && node --env-file=../../.env scripts/check-wallet.mjs"
+  },
+  "dependencies": {
+    "@lucid-evolution/lucid": "0.8.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.1",
+    "tsx": "4.22.4",
+    "typescript": "6.0.3"
+  }
+}

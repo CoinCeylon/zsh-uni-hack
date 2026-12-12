@@ -8,17 +8,18 @@ Store local **Cardano Preprod** and **Midnight Testnet** wallet keyfiles here du
 
 ## Setup Guide by Track Owner
 
-### 1. Cardano Preprod Wallet & Blockfrost Key (**Person 2** & **Person 4**)
+### 1. Cardano Preprod Wallet & Koios (**Person 2** & **Person 4**)
 1. **Create a Preprod Wallet:**
    - Install **Lace** or **Eternl** (or generate keys via Lucid/CLI), switch the network to **Cardano Preprod**, and save the 24-word mnemonic.
 2. **Fund with Free `tADA`:**
    - Copy your Preprod `addr_test1...` address and request test ADA from the Cardano Faucet: https://docs.cardano.org/cardano-testnets/tools/faucet/
-3. **Get a Blockfrost Preprod API Key:**
-   - Sign up at https://blockfrost.io → **Create Project** → select **Cardano Preprod**.
+3. **Use the public Koios Preprod API:**
+   - No registration or API key required for basic access. Derive the public relayer key hash using the command in `contracts-cardano/README.md`.
 4. **Add to root `.env`:**
    ```env
    CARDANO_NETWORK=Preprod
-   BLOCKFROST_PROJECT_ID=preprod_your_key_here
+   KOIOS_API_TOKEN=
+   CARDANO_RELAYER_KEY_HASH=your_public_payment_key_hash
    CARDANO_WALLET_MNEMONIC="word1 word2 ... word24"
    ```
 

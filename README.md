@@ -61,6 +61,8 @@
 
 ### 3. Configure Testnet Wallets & Keys
 Update `.env` (copied from `.env.example`) following [`wallets/README.md`](wallets/README.md).
+- **Cardano Preprod** 24-word testnet mnemonic & relayer key hash (Koios requires no API key for public access)
+- **Midnight Testnet** wallet seed & local proof server URL (`http://localhost:6300`)
 
 ### 4. Run & Test the AI Engine
 ```bash
