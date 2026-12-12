@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 URLHAUS_RECENT_URL = "https://urlhaus.abuse.ch/downloads/csv_recent/"
 PHISHTANK_ONLINE_URL = "https://data.phishtank.com/data/online-valid.json"
 OPENPHISH_FEED_URL = "https://openphish.com/feed.txt"
+FEODO_BLOCKLIST_URL = "https://feodotracker.abuse.ch/downloads/ipblocklist.txt"
 
 _VALID_HEX_HASH_LENGTHS = {32, 40, 64, 128}
 
@@ -320,12 +321,11 @@ class FeedIngestor:
             )
 
     def refresh_remote_feeds(self, timeout_seconds: float = 8.0) -> dict[str, int]:
-        """Fetch live OpenPhish, URLhaus, and PhishTank feeds, caching locally with resilient error handling."""
+        """Fetch live OpenPhish and Feodo Tracker feeds, caching locally with resilient error handling."""
         with httpx.Client(timeout=timeout_seconds, follow_redirects=True) as client:
             for name, url, filename, parser in [
                 ("openphish", OPENPHISH_FEED_URL, "openphish_feed.txt", self.ingest_openphish_txt),
-                ("urlhaus", URLHAUS_RECENT_URL, "urlhaus_recent.csv", self.ingest_urlhaus_csv),
-                ("phishtank", PHISHTANK_ONLINE_URL, "phishtank_online.json", self.ingest_phishtank_json),
+                ("feodo", FEODO_BLOCKLIST_URL, "feodo_ipblocklist.txt", self.ingest_ip_blocklist_txt),
             ]:
                 try:
                     resp = client.get(url)

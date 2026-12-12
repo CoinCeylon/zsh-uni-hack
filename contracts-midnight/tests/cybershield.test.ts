@@ -264,7 +264,7 @@ describe('CyberShield Midnight Privacy Layer', () => {
     const provider = new FileSystemZkConfigProvider();
     const runtimeVersion = await provider.getArtifactRuntimeVersion();
     const zkConfig = await provider.get('submitThreatProof');
-    expect(runtimeVersion).toBe('0.21.0');
+    expect(runtimeVersion).toBe('0.22.0');
     expect(zkConfig.zkir.length).toBeGreaterThan(0);
     expect(zkConfig.proverKey.length).toBeGreaterThan(0);
     expect(zkConfig.verifierKey.length).toBeGreaterThan(0);
