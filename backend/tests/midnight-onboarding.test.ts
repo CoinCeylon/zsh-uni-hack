@@ -105,10 +105,10 @@ test('an approved analyst generates a real proof locally and loses membership wh
   assert.equal((await request('account/midnight-enrollment', credential, active.cookie)).status, 200);
   const afterEnrollment = await request('account/midnight-enrollment', undefined, active.cookie);
   assert.equal(afterEnrollment.status, 200);
-  assert.deepEqual(afterEnrollment.body, { status: 'enrolled' });
+  assert.deepEqual(afterEnrollment.body, { status: 'enrolled', commitment: credential.commitment });
   const newLogin = await request('auth/login', { username: application.username, password: analystPassword });
   assert.ok(newLogin.cookie);
-  assert.deepEqual((await request('account/midnight-enrollment', undefined, newLogin.cookie)).body, { status: 'enrolled' });
+  assert.deepEqual((await request('account/midnight-enrollment', undefined, newLogin.cookie)).body, { status: 'enrolled', commitment: credential.commitment });
   const otherDevice = { commitment: randomBytes(32).toString('hex') };
   assert.equal((await request('account/midnight-enrollment', otherDevice, active.cookie)).status, 409);
   const membership = await request('midnight/membership');
@@ -120,9 +120,19 @@ test('an approved analyst generates a real proof locally and loses membership wh
     ...event, leaves: membership.body.leaves, merkleRoot: membership.body.merkleRoot,
     contractAddress: health.body.dependencies.midnight.contractAddress,
   };
-  const proofResponse = await device('proof', proofInput);
-  const proofResult = await proofResponse.json();
-  assert.equal(proofResponse.status, 200, proofResult.error);
+  const started = await device('proof-jobs', proofInput);
+  assert.equal(started.status, 202);
+  const { id: proofJobId } = await started.json();
+  let proofResult;
+  let proofStatus;
+  for (let attempt = 0; attempt < 160; attempt++) {
+    const response = await device('proof-jobs/status', { id: proofJobId });
+    proofStatus = response.status;
+    proofResult = await response.json();
+    if (response.status !== 202) break;
+    await delay(250);
+  }
+  assert.equal(proofStatus, 200, proofResult?.error);
   const accepted = await request('threats/submit', { ...event, detectedAt: new Date().toISOString(), proof: proofResult.proof });
   assert.equal(accepted.status, 202);
   let status;

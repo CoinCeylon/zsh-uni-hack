@@ -1,0 +1,64 @@
+name: Build CyberShield Companion installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Compile the Midnight contract
+        run: |
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+            https://github.com/midnightntwrk/compact/releases/download/compact-v0.5.3/compact-installer.sh \
+            --output "$RUNNER_TEMP/compact-installer.sh"
+          sh "$RUNNER_TEMP/compact-installer.sh"
+          export PATH="$HOME/.local/bin:$HOME/.compact/bin:$PATH"
+          compact update 0.36.1
+          npm run compile --prefix contracts-midnight
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: compact-artifacts
+          path: contracts-midnight/managed/cybershield
+          if-no-files-found: error
+
+  package:
+    needs: compact
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            name: windows-x64
+            target: --win nsis --x64
+            files: desktop/release/*.exe
+          - runner: macos-15
+            name: macos
+            target: --mac dmg --x64 --arm64
+            files: desktop/release/*.dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: compact-artifacts
+          path: contracts-midnight/managed/cybershield
+      - run: npm ci --prefix contracts-midnight
+      - run: npm ci --prefix desktop
+      - run: npm test --prefix desktop
+      - name: Package installers for validation
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run package --prefix desktop -- ${{ matrix.target }} --publish never -c.npmRebuild=false
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: companion-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error

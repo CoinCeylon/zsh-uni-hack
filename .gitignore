@@ -133,3 +133,6 @@ ai-engine/data/phishing_domains_active.txt
 ai-engine/data/*.zip
 
 /member-prover.env
+
+/desktop/managed/
+/desktop/release/

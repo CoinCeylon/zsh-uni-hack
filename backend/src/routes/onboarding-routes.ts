@@ -78,8 +78,8 @@ export function createOnboardingRouter(
     if (user.demo || !midnight.prepareMembership || !repo.getMidnightState()) {
       return res.json({ status: 'unavailable' });
     }
-    const enrolled = db.prepare('SELECT 1 FROM account_member_enrollments WHERE username = ?').get(user.username);
-    return res.json({ status: enrolled ? 'enrolled' : 'available' });
+    const enrollment = db.prepare('SELECT commitment FROM account_member_enrollments WHERE username = ?').get(user.username);
+    return res.json(enrollment ? { status: 'enrolled', commitment: enrollment.commitment } : { status: 'available' });
   });
 
   router.post('/account/midnight-enrollment', requireActiveSession, async (req: RequestContext, res) => {

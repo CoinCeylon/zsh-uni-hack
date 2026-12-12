@@ -35,6 +35,9 @@ Sources for current behavior are the [mock route handler](mock/http.ts), [fronte
 | `PATCH /api/account/me` | Active session | [Profile update](#profile-update) | `200 Account` |
 | `POST /api/demo` | Public in mock environment only | `{ "role": "analyst" }` or `{ "role": "admin" }` | `200 Account` + session cookie |
 | `GET /api/health` | Public | None | `200 { "status": "available", "mode": "mock" }` |
+| `GET /api/companion` | Public | None | `200` [companion download manifest](#companion-installers) |
+| `GET /api/companion?download=<platform>` | Public | None | `200` installer attachment or `302` release redirect |
+| `HEAD /api/companion?download=<platform>` | Public | None | Installer response headers |
 | `POST /api/threats/submit` | Midnight proof only | [Indicator submission](#indicator-submission) | `202 SubmissionAccepted` |
 | `GET /api/submissions/:id` | Admin or submission tracking token | None | `200 Submission` |
 | `GET /api/admin/submissions` | Admin | None | `200 Submission[]` |
@@ -48,6 +51,14 @@ Sources for current behavior are the [mock route handler](mock/http.ts), [fronte
 | `WS /ws/alerts` | Planned, authorized company warning scope | No HTTP JSON body | [Warning stream contract to agree](#planned-warning-stream) |
 
 **Active session** means a valid session whose account has completed first-login password change. An admin must have an active session unless an endpoint expressly allows first login.
+
+## Companion installers
+
+The Next.js server handles these requests even when the workspace is connected to the live backend. The manifest returns `{ "downloads": { "windows-x64": "/api/companion?download=windows-x64" }, "linuxFilename": "CyberShield Companion-0.2.0.AppImage" }` for a deployment offering only the Windows installer. Supported platform values are `linux-x64`, `windows-x64`, `macos-arm64`, and `macos-x64`. The manifest omits unavailable platforms. An unknown platform or missing local installer returns `404`.
+
+The frontend also generates a `.cybershield` site file locally for the setup wizard. Its payload is `{ "version": 1, "origin": "https://cybershield.example.com" }`. The origin comes from the browser address, including any non-default port. This action requires no backend endpoint.
+
+An installer served locally uses `Content-Type: application/octet-stream` and an attachment filename in `Content-Disposition`. A configured external release returns a `302` to its HTTPS URL. The manifest and successful downloads use `Cache-Control: no-store`. These routes have no request body and require no account or device credentials.
 
 ## Account, invitation, and profile requests
 
@@ -75,7 +86,7 @@ All fields are required. Organization is trimmed and must contain 2–120 charac
 
 ### Midnight enrollment and membership sync
 
-`GET /api/account/midnight-enrollment` returns the signed-in analyst's enrollment status. `available` means the account can enroll, `enrolled` means it already has a device, and `unavailable` means live enrollment is disabled. The response contains no commitment. The frontend offers setup only while the account is eligible.
+`GET /api/account/midnight-enrollment` returns the signed-in analyst's enrollment status. `available` means the account can enroll, `enrolled` means it already has a device, and `unavailable` means live enrollment is disabled. An enrolled response also contains the signed-in analyst's public `commitment`, which the browser compares with the local companion's public commitment. The frontend offers setup only while the account is eligible and the companion is reachable.
 
 `POST /api/account/midnight-enrollment` accepts `{ "commitment": "<64 lowercase hex characters>" }`. It requires an active, non-demo analyst session. The local prover computes the public commitment from the device's secret. First enrollment returns `201 { "enrolled": true }`. A repeat with the same commitment returns `200` with the same body. A conflicting credential or full tree returns `409`. Live membership unavailable returns `503`.
 
@@ -85,7 +96,10 @@ The loopback helper on the analyst's machine exposes two routes. The browser sen
 
 | Local route | Request body | Success |
 | --- | --- | --- |
+| `POST /status` | `{}` | `200 { "ready": true, "commitment": "<64 hex characters>" }` or `null` in the commitment field before setup |
 | `POST /enrollment` | `{}` | `200 { "commitment": "<64 hex characters>" }` |
+| `POST /proof-jobs` | Same payload as `/proof` | `202 { "id": "<local job id>" }` |
+| `POST /proof-jobs/status` | `{ "id": "<local job id>" }` | `202 { "pending": true }` or `200 { "proof": "<serialized proof>" }` |
 | `POST /proof` | `{ "type": "domain", "value": "example[.]test", "category": "phishing", "leaves": [], "merkleRoot": "<64 hex characters>", "contractAddress": "<64 hex characters>" }` | `200 { "proof": "<serialized proof>" }` |
 
 Fetch `contractAddress` from `GET /api/health` under `dependencies.midnight`. A missing local membership or mismatched root returns `409`. A busy prover returns `429`. A local proving or credential service failure returns `503`. The secret stays on the device.

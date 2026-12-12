@@ -36,6 +36,12 @@ test('member prover supports both local frontend URLs and protects enrollment fr
     assert.equal(rejected.headers.get('access-control-allow-origin'), null);
   }
   assert.equal(existsSync(secretPath), false);
+  const status = (origin: string) => fetch(new URL('/status', endpoint), {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  assert.deepEqual(await (await status('http://localhost:3000')).json(), { ready: true, commitment: null });
+  assert.equal(existsSync(secretPath), false);
+  assert.equal((await status('https://unrelated.example')).status, 403);
 
   let originalCommitment: string | undefined;
   for (const origin of ['http://localhost:3000', 'http://127.0.0.1:3000']) {
@@ -63,6 +69,7 @@ test('member prover supports both local frontend URLs and protects enrollment fr
     assert.match(body.commitment, /^[a-f0-9]{64}$/);
     originalCommitment ??= body.commitment;
     assert.equal(body.commitment, originalCommitment);
+    assert.deepEqual(await (await status(origin)).json(), { ready: true, commitment: originalCommitment });
   }
   assert.equal(statSync(secretPath).mode & 0o777, 0o600);
 });

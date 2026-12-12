@@ -1,11 +1,12 @@
 'use client';
-import { Fingerprint, Send, UserRound } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Download, Fingerprint, Send, UserRound } from 'lucide-react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { api, ApiError, message, mockProof, post } from '../lib/api';
 import { categories, indicatorTypes, sectors, type Account } from '../lib/contracts';
 import { detectionTimestamp, localDateTime } from '../lib/detection-time.mjs';
-import { enrollMemberDevice, requestMemberProof, type EnrollmentStatus } from '../lib/member-proof';
+import { checkLocalDevice, enrolledDeviceIssue, enrollMemberDevice, requestMemberProof, type EnrollmentStatus, type LocalDeviceStatus } from '../lib/member-proof';
 import type { Tracking } from '../lib/submission-tracking';
+import { CompanionDownload } from './companion-download';
 import { useResource } from './resources';
 import { ErrorNotice, Panel, label } from './ui';
 
@@ -20,17 +21,46 @@ const examples: Record<DemoOrg, string> = {
 
 function DeviceSetup({ disabled }: { disabled: boolean }) {
   const { data, error } = useResource<EnrollmentStatus>('account/midnight-enrollment', undefined, 5000);
-  const [enrolled, setEnrolled] = useState(false);
+  const [enrolled, setEnrolled] = useState<string>();
+  const [local, setLocal] = useState<LocalDeviceStatus>();
+  const [connectionError, setConnectionError] = useState('');
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const [settingUp, setSettingUp] = useState(false);
   const [setupNotice, setSetupNotice] = useState('');
+  const [showDownload, setShowDownload] = useState(false);
+  const downloadsId = useId();
+
+  const status = data?.status;
+  useEffect(() => {
+    if (!status || status === 'unavailable') return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const result = await checkLocalDevice(controller.signal);
+        if (!controller.signal.aborted) {
+          setLocal(result);
+          setConnectionError('');
+        }
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setLocal(undefined);
+          setConnectionError(message(cause));
+        }
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 5000);
+      }
+    }
+    void refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [status, enrolled, checkAttempt]);
 
   async function setupDevice() {
-    if (enrolled || data?.status !== 'available' || settingUp) return;
+    if (enrolled || status !== 'available' || !local || settingUp) return;
     setSettingUp(true);
     setSetupNotice('');
     try {
-      await enrollMemberDevice();
-      setEnrolled(true);
+      setEnrolled(await enrollMemberDevice());
     } catch (cause) {
       setSetupNotice(message(cause));
     } finally {
@@ -38,17 +68,35 @@ function DeviceSetup({ disabled }: { disabled: boolean }) {
     }
   }
 
-  if (enrolled || data?.status === 'enrolled') {
-    return <p role="status">A device is enrolled for this account. Use the enrolled device for live submissions.</p>;
-  }
+  const commitment = enrolled ?? (data?.status === 'enrolled' ? data.commitment : undefined);
+  const accountEnrolled = Boolean(enrolled || status === 'enrolled');
   if (error) return <ErrorNotice text={error} />;
-  if (data?.status === 'unavailable') return null;
-  return <div className="form-actions">
-    <button type="button" className="secondary-button" disabled={disabled || settingUp || !data} onClick={() => void setupDevice()}>
-      {settingUp ? 'Enrolling…' : 'Set up this device'}
-    </button>
+  return <>
+    {status === 'unavailable' && <p role="status">Device enrollment is unavailable for this session. Sign in with an approved analyst account on a CyberShield deployment with live Midnight enrollment.</p>}
+    {!status && <p role="status">Checking device enrollment…</p>}
+    {commitment && <p role="status">{local
+      ? enrolledDeviceIssue(commitment, local) ?? 'This device is enrolled and the companion is ready.'
+      : 'A device is enrolled for this account. Start CyberShield Companion on the enrolled workstation to submit.'}</p>}
+    <div className="form-actions">
+      {status === 'available' && !accountEnrolled && <button type="button" className="secondary-button" disabled={disabled || settingUp || !local}
+        onClick={() => void setupDevice()}>
+        {settingUp ? 'Enrolling…' : 'Set up this device'}
+      </button>}
+      <button type="button" className="secondary-button" aria-expanded={showDownload} aria-controls={downloadsId}
+        onClick={() => setShowDownload((open) => !open)}>
+        <Download size={16} aria-hidden="true" /> Download CyberShield Companion
+      </button>
+    </div>
+    {showDownload && <CompanionDownload id={downloadsId} />}
+    {status && status !== 'unavailable' && !local && (connectionError ? <>
+      <ErrorNotice text={connectionError} />
+      <button type="button" className="secondary-button" onClick={() => {
+        setConnectionError('');
+        setCheckAttempt((attempt) => attempt + 1);
+      }}>Check companion again</button>
+    </> : <p role="status">Checking CyberShield Companion…</p>)}
     {setupNotice && <ErrorNotice text={setupNotice} />}
-  </div>;
+  </>;
 }
 
 export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepted: (result: Tracking) => void }) {
@@ -173,7 +221,14 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
         </form>
       </Panel>
       <Panel title="Submission privacy" action={<span className="stat-icon teal"><Fingerprint size={20} /></span>}>
-        <div className="panel-copy"><p>Use a public, defanged observable. Leave out internal addresses and customer or employee details.</p><p>The intake request uses a proof independently of your account. The service controls verification and what other users can see.</p><p className="small-muted">In live mode, generate your proof with the Midnight member prover running on your device.</p>{!demoOrg && <DeviceSetup disabled={busy} />}</div>
+        <div className="panel-copy">
+          <p>Use a public, defanged observable. Leave out internal addresses and customer or employee details.</p>
+          <p>The intake request uses a proof independently of your account. The service controls verification and what other users can see.</p>
+          {demoOrg ? <p role="status">You are using a demo account. Device enrollment requires an approved analyst account.</p> : <>
+            <p className="small-muted">In live mode, generate your proof with the Midnight member prover running on your device.</p>
+            <DeviceSetup disabled={busy} />
+          </>}
+        </div>
       </Panel>
     </div>
   </>;
