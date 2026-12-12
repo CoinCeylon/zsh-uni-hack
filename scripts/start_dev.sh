@@ -68,7 +68,7 @@ if [ "$WITH_AI" = true ]; then
 fi
 
 echo "[START] Backend on http://localhost:${BACKEND_PORT} (MIDNIGHT=${MIDNIGHT_MODE:-mock}, CARDANO=${CARDANO_MODE:-mock}, AI=${AI_MODE})..."
-npm run dev --prefix backend &
+CORS_ORIGIN="${CORS_ORIGIN:-http://localhost:3000,http://127.0.0.1:3000}" npm run dev --prefix backend &
 PIDS+=("$!")
 
 # Wait briefly for Backend port to accept connections before launching Frontend
