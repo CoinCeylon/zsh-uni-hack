@@ -12,9 +12,23 @@ export function isCompanionPlatform(value: string): value is CompanionPlatform {
   return Object.hasOwn(companionPlatforms, value);
 }
 
+function isSupportedSetupOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    return url.origin === origin && (url.protocol === 'https:' ||
+      (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)));
+  } catch {
+    return false;
+  }
+}
+
+export function companionWindowsSetupHref(origin: string): string | undefined {
+  if (!isSupportedSetupOrigin(origin)) return undefined;
+  return 'cybershield-companion://setup?origin=' + encodeURIComponent(origin);
+}
+
 export function companionSiteSetupHref(origin: string): string | undefined {
-  const supported = origin.startsWith('https://') || /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);
-  if (!supported) return undefined;
+  if (!isSupportedSetupOrigin(origin)) return undefined;
   return 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ version: 1, origin }));
 }
 

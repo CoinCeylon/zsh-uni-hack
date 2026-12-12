@@ -62,7 +62,8 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "artifactName": "${productName} Setup ${version}.${ext}"
     }
   }
 }

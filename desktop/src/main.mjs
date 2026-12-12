@@ -8,7 +8,8 @@ import { enableAutostart } from './autostart.mjs';
 import { encryptedCredential, hasSecureStorage } from './credentials.mjs';
 import { createProofServer } from './proof-server.mjs';
 import { createDockerSetup } from './docker-setup.mjs';
-import { loadSettings, saveOrigin } from './setup-config.mjs';
+import { listenForMemberProver } from './member-listener.mjs';
+import { loadSettings, saveOrigin, setupOriginFromArgs, windowsSetupProtocol } from './setup-config.mjs';
 import { showSetupWindow } from './setup-window.mjs';
 
 function icon() {
@@ -29,13 +30,14 @@ let tray;
 let setupWindow;
 let openSetup;
 let quitting = false;
+let startupSite = process.platform === 'win32' ? setupOriginFromArgs(process.argv) : undefined;
 
 async function startProver(config, docker) {
   const directory = app.getPath('userData');
   const legacy = process.platform === 'linux'
     ? fileCredential(process.env.MEMBER_PROVER_HOME ?? join(homedir(), '.local', 'share', 'cybershield'))
     : undefined;
-  proof = createProofServer({
+  const pendingProof = createProofServer({
     port: config.proofPort, idleMs: config.idleMs, docker: docker.exec,
   });
   const member = createMemberProver({
@@ -43,16 +45,11 @@ async function startProver(config, docker) {
     allowedOrigins: memberProverOrigins(config.origin),
     deviceSecret: encryptedCredential(directory, safeStorage, legacy),
     proofServerUrl: 'http://127.0.0.1:' + config.proofPort,
-    withProofServer: proof.withServer,
+    withProofServer: pendingProof.withServer,
   });
 
-  server = await new Promise((resolve, reject) => {
-    const listener = member.listen(config.memberPort, '127.0.0.1', () => {
-      listener.removeListener('error', reject);
-      resolve(listener);
-    });
-    listener.once('error', reject);
-  });
+  server = await listenForMemberProver(member, config.memberPort);
+  proof = pendingProof;
   console.info('CyberShield companion listening on 127.0.0.1:' + config.memberPort);
 }
 
@@ -73,14 +70,26 @@ async function boot() {
     if (error.code === 'ENOENT') return false;
     throw error;
   });
-  openSetup = () => {
-    if (setupWindow && !setupWindow.isDestroyed()) {
-      setupWindow.show();
-      setupWindow.focus();
+  let startupIssue;
+  if (config.origin || previousLocalEnrollment) {
+    try {
+      await startProver(config, docker);
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      startupIssue = error.message;
+    }
+  }
+  openSetup = (suggestedOrigin) => {
+    if (setupWindow && !setupWindow.window.isDestroyed()) {
+      setupWindow.offerOrigin(suggestedOrigin);
+      setupWindow.window.show();
+      setupWindow.window.focus();
       return;
     }
     setupWindow = showSetupWindow({
       origin: config.origin ?? (previousLocalEnrollment ? 'http://localhost:3000' : undefined),
+      suggestedOrigin,
+      startupIssue,
       docker,
       secureStorageAvailable: () => hasSecureStorage(safeStorage),
       onFinish: async (origin) => {
@@ -88,6 +97,7 @@ async function boot() {
         saved = await saveOrigin(settingsPath, saved, origin);
         config = { ...config, origin };
         await startProver(config, docker);
+        startupIssue = undefined;
         updateTray();
       },
     });
@@ -95,9 +105,12 @@ async function boot() {
   tray = new Tray(icon());
   tray.setToolTip('CyberShield Companion');
   tray.on('click', () => { if (!server) openSetup(); });
-  if (config.origin || previousLocalEnrollment) await startProver(config, docker);
   updateTray();
-  if (!server) openSetup();
+  if (!server) openSetup(startupSite);
+  startupSite = undefined;
+  if (app.isPackaged && process.platform === 'win32' && !app.setAsDefaultProtocolClient(windowsSetupProtocol)) {
+    console.warn('CyberShield Companion could not register its Windows setup link. Site setup files are still supported.');
+  }
   if (app.isPackaged) await enableAutostart(app);
 }
 
@@ -109,13 +122,20 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('window-all-closed', () => {});
-  app.on('second-instance', () => openSetup?.());
+  app.on('second-instance', (_event, args) => {
+    const origin = process.platform === 'win32' ? setupOriginFromArgs(args) : undefined;
+    if (!openSetup) {
+      startupSite ??= origin;
+      return;
+    }
+    if (!server || !origin) openSetup(origin);
+  });
   app.on('activate', () => { if (!server) openSetup?.(); });
   app.on('before-quit', (event) => {
     if (quitting) return;
     event.preventDefault();
     quitting = true;
-    setupWindow?.destroy();
+    setupWindow?.window.destroy();
     tray?.destroy();
     server?.close();
     void Promise.resolve(proof?.close()).finally(() => app.quit());
@@ -123,7 +143,7 @@ if (!app.requestSingleInstanceLock()) {
   process.once('SIGTERM', () => app.quit());
   process.once('SIGINT', () => app.quit());
   app.whenReady().then(boot).catch((error) => {
-    const message = error.code === 'EADDRINUSE' ? 'The local member prover port is already in use.' : error.message;
+    const message = error.message;
     console.error('CyberShield Companion:', message);
     if (app.isPackaged) dialog.showErrorBox('CyberShield Companion', message);
     app.exit(1);

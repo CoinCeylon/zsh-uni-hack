@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { companionPlatforms, companionSiteSetupHref, detectCompanionPlatform, isCompanionPlatform, type CompanionDownloads, type CompanionPlatform } from '../lib/companion-platform';
+import { companionPlatforms, companionSiteSetupHref, companionWindowsSetupHref, detectCompanionPlatform, isCompanionPlatform, type CompanionDownloads, type CompanionPlatform } from '../lib/companion-platform';
 import { useResource } from './resources';
 import { ErrorNotice } from './ui';
 
@@ -22,6 +22,7 @@ export function CompanionDownload({ id }: { id: string }) {
   const mac = platform?.startsWith('macos-');
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const siteSetup = companionSiteSetupHref(origin);
+  const windowsSetup = platform === 'windows-x64' ? companionWindowsSetupHref(origin) : undefined;
   const linuxFilename = data?.linuxFilename ?? '';
 
   return <section id={id} aria-label="CyberShield Companion installation" className="companion-download">
@@ -63,8 +64,9 @@ export function CompanionDownload({ id }: { id: string }) {
         </li>
         <li>
           <strong>Connect the companion to this site</strong>
+          {windowsSetup && <p><a href={windowsSetup}>Open companion for this site</a>. Confirm the displayed site matches this page.</p>}
           {siteSetup
-            ? <p><a href={siteSetup} download="CyberShield-site.cybershield">Download site configuration</a> and open it in the wizard. Confirm the displayed site matches this page.</p>
+            ? <p>{windowsSetup && 'If the link does not open the companion, '}<a href={siteSetup} download="CyberShield-site.cybershield">{windowsSetup ? 'download site configuration' : 'Download site configuration'}</a> and open it in the wizard.{!windowsSetup && ' Confirm the displayed site matches this page.'}</p>
             : <p>Open the HTTPS address for this CyberShield site to download its configuration.</p>}
         </li>
         <li>

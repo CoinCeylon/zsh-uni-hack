@@ -6,7 +6,7 @@ import { parseSetupFile } from './setup-config.mjs';
 const asset = (name) => fileURLToPath(new URL(name, import.meta.url));
 const channels = ['setup:status', 'setup:choose', 'setup:docker', 'setup:guide', 'setup:start-docker', 'setup:finish'];
 
-export function showSetupWindow({ origin, docker, secureStorageAvailable, onFinish }) {
+export function showSetupWindow({ origin, suggestedOrigin, startupIssue, docker, secureStorageAvailable, onFinish }) {
   const window = new BrowserWindow({
     title: 'CyberShield Companion Setup',
     width: 590,
@@ -22,13 +22,13 @@ export function showSetupWindow({ origin, docker, secureStorageAvailable, onFini
       nodeIntegration: false,
     },
   });
-  let selected = origin;
-  let ready = false;
+  let selected = origin ?? suggestedOrigin;
+  let ready = Boolean(startupIssue);
   let busy = false;
   const contents = window.webContents;
   const notify = (message) => { if (!contents.isDestroyed()) contents.send('setup:progress', message); };
   const actions = [
-    () => ({ origin: selected, configured: Boolean(origin), ready }),
+    () => ({ origin: selected, configured: Boolean(origin), ready, startupIssue }),
     (siteFile) => {
       if (busy) return { error: 'Wait for the current setup step to finish.' };
       if (origin) return { origin };
@@ -77,7 +77,7 @@ export function showSetupWindow({ origin, docker, secureStorageAvailable, onFini
       } catch (error) {
         console.error('CyberShield companion setup:', error.message);
         return { error: error.code === 'EADDRINUSE'
-          ? 'Another program is using the local companion port. Close it and try again.'
+          ? error.message
           : 'Setup could not be completed. Check that this account can save its companion settings and try again.' };
       } finally {
         busy = false;
@@ -109,5 +109,12 @@ export function showSetupWindow({ origin, docker, secureStorageAvailable, onFini
     dialog.showErrorBox('CyberShield Companion', 'The setup window could not load. Reinstall the companion and try again.');
     window.destroy();
   });
-  return window;
+  return {
+    window,
+    offerOrigin(next) {
+      if (selected || !next) return;
+      selected = next;
+      contents.send('setup:site', selected);
+    },
+  };
 }

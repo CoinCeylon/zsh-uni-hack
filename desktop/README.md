@@ -6,11 +6,11 @@ CyberShield Companion lets an approved analyst submit live events with a Midnigh
 
 You need an approved analyst account with first-login setup complete, an installer for your workstation, and access to a local Docker engine. A hosted CyberShield deployment must use HTTPS. On Linux, use a desktop session with a working, unlocked keyring.
 
-### 1. Download the installer and site configuration
+### 1. Download the installer
 
 1. Sign in to CyberShield as an analyst and open **Log event → Download CyberShield Companion**.
 2. Select your operating system and processor, then download the matching installer. On a Mac, use **Apple menu → About This Mac** to check whether it has an Apple chip or an Intel processor.
-3. Select **Download site configuration** and keep the `.cybershield` file for the wizard. It contains this site's frontend origin and a format version.
+3. On macOS and Linux, select **Download site configuration** and keep the `.cybershield` file for the wizard. It contains this site's frontend origin and a format version. The download is also available on Windows if the browser cannot open the companion directly.
 
 ### 2. Install and open the companion
 
@@ -22,9 +22,11 @@ You need an approved analyst account with first-login setup complete, an install
 
 The setup wizard opens on a new profile. If you close it before finishing, use **Open setup** in the companion tray menu.
 
+The Windows installer already includes the compiled Midnight contract. Docker Desktop runs the required Linux containers. WSL 2 is needed if you select Docker Desktop's WSL 2 backend. On supported systems, an all-users Docker Desktop installation can use Hyper-V instead.
+
 ### 3. Connect to your CyberShield site and prepare Docker
 
-1. Select **Open site setup file** in the wizard and choose the file you downloaded. Check that the displayed origin matches the site open in your browser. For `https://shield.example.com/workspace`, the origin is `https://shield.example.com`. A custom HTTPS port is part of the origin.
+1. On Windows, return to the download panel and select **Open companion for this site** to prefill the frontend origin. If using a `.cybershield` file, select **Open site setup file** in the wizard and choose the file you downloaded. Check that the displayed origin matches the site open in your browser. For `https://shield.example.com/workspace`, the origin is `https://shield.example.com`. A custom HTTPS port is part of the origin.
 2. Select **Check Docker and prepare Midnight**. If Docker is installed but stopped, try **Start Docker**. If Docker is missing, open **Docker installation help** and follow the instructions for your platform. On Windows, use Docker Desktop in Linux container mode. Return to the wizard and select **Check Docker and prepare Midnight** again.
 3. Wait for **Docker and the Midnight image are ready**. The companion pulls the pinned image if the local engine needs it. The proof server stays stopped during this step.
 4. Select **Trust this site and finish**. The wizard checks the OS credential store, saves the confirmed origin, and starts the member prover. The tray should show **Member prover ready**.
@@ -77,9 +79,11 @@ npm ci --prefix desktop
 npm run package --prefix desktop
 ```
 
-Prepare `contracts-midnight/managed/cybershield` with Compact 0.36.1 before packaging. On Windows, compile the contract under WSL or copy the generated directory from a Linux build of the same revision. The companion build compiles the TypeScript SDK and bundles those generated artifacts.
+Prepare `contracts-midnight/managed/cybershield` with Compact 0.37.0 before packaging. On Windows, compile the contract under WSL or copy the generated directory from a Linux build of the same revision. The companion build compiles the TypeScript SDK and checks that the generated artifacts match its Compact runtime before bundling them.
 
-Build the Windows installer on Windows with `npm run package --prefix desktop -- --win nsis --x64 --publish never`. Build both Mac installers on macOS with `npm run package --prefix desktop -- --mac dmg --x64 --arm64 --publish never`. The Linux target produces an AppImage. The manual **Build CyberShield Companion installers** workflow produces Windows and macOS validation packages. Configure Windows code signing and macOS Developer ID signing and notarization for distribution to analysts.
+Build the Windows installer on Windows with `npm run package --prefix desktop -- --win nsis --x64 --publish never`. Build both Mac installers on macOS with `npm run package --prefix desktop -- --mac dmg --x64 --arm64 --publish never`. The Linux target produces an AppImage.
+
+The [Build CyberShield Companion installers workflow](../.github/workflows/companion-installers.yml) compiles Midnight on Linux and produces a native Windows installer on a Windows runner. Open a pull request that changes companion code to run unsigned validation before merging. The Windows job installs the `.exe`, checks the registered setup link and bundled member prover, creates a local Windows device credential, and verifies that the web app downloads the same `.exe`. Once the workflow is on the default branch, run it manually for distribution. Enable **Sign the Windows installer for distribution** and configure the `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` repository secrets. Select an installer whose publisher is permitted by the workstation's Application Control policy. Configure Developer ID signing and notarization separately for macOS distribution.
 
 ### Make installers available
 
@@ -92,7 +96,7 @@ Put completed files in `desktop/release/` or in the absolute directory configure
 | macOS Intel | `CyberShield Companion-0.2.0-x64.dmg` |
 | Linux x86-64 | `CyberShield Companion-0.2.0.AppImage` |
 
-The web application can also redirect to a platform-specific HTTPS release URL. See the [frontend deployment guide](../frontend/README.md) for the environment variables. Update the installer version expected by `frontend/app/api/companion/route.ts` when releasing a new version.
+For a Windows CI build, extract the `.exe` from the `companion-windows-x64` workflow artifact. Either copy the `.exe` to the frontend's release directory or host it over HTTPS and set `COMPANION_WINDOWS_X64_URL` to the direct `.exe` URL. See the [frontend deployment guide](../frontend/README.md) for the environment variables. Update the installer version expected by `frontend/app/api/companion/route.ts` when releasing a new version.
 
 ### Native first-time setup verification
 
@@ -100,10 +104,11 @@ Use a fresh analyst account and OS profile for each Windows and macOS test so an
 
 1. Request to join, approve the analyst as an admin, then activate the invitation and change the initial password.
 2. From **Log event → Download CyberShield Companion**, verify that the selected platform serves the matching installer and offers the site configuration.
-3. Install and launch the companion. Import the site configuration, confirm the displayed frontend origin, and prepare Docker and Midnight. Verify the tray reports **Member prover ready**, the member service is reachable on `127.0.0.1:6301`, and the Midnight proof server is still stopped.
+3. Install and launch the companion. On Windows, select **Open companion for this site** and check that the wizard prefills the origin while the companion is open and after it has been quit. On macOS, import the site configuration. Confirm the displayed frontend origin, then prepare Docker and Midnight. Verify the tray reports **Member prover ready**, the member service is reachable on `127.0.0.1:6301`, and the Midnight proof server is still stopped.
 4. Choose **Set up this device**. Verify the page confirms enrollment, the setup action disappears, and the companion stores the credential using Windows DPAPI or macOS Keychain.
 5. Submit a test indicator. Verify the pinned Midnight container starts on demand, the anonymous intake accepts the proof, and the container stops after the idle period.
 6. Sign out of the OS and back in. Confirm the companion starts at sign-in, the same workstation remains enrolled, and another enrollment is unavailable.
+7. On a fresh Windows setup, verify that the wizard identifies a missing Docker CLI and opens Docker Desktop installation help. With another application listening on the member port, verify that the wizard names the port and lets you retry after releasing the port. Verify the existing listener stays running until you close it.
 
 For an unpacked Linux build and automated checks:
 
@@ -139,7 +144,8 @@ Check that the member prover responds on port 6301 and that the user's CyberShie
 | --- | --- |
 | **Set up this device** is disabled | Finish the wizard, confirm the companion is running, and select **Check companion again**. Check that its configured origin matches the browser address and that the browser has access to local services. |
 | The account is enrolled, but the companion has no credential or shows a different one | Open CyberShield Companion using the original workstation, OS account, and companion profile. If the original credential was lost, contact the CyberShield administrator. The setup button is only available before enrollment. |
+| The Docker CLI was not found on Windows | Select **Docker installation help**, install Docker Desktop for Windows, start it in Linux container mode, and select **Check Docker and prepare Midnight** again. |
 | Docker does not become ready | Open Docker using the same OS account as the companion. Check `docker info` and select a local Docker context. On Windows, confirm Docker is running Linux containers. |
 | The credential store is unavailable | Unlock the OS credential store and retry. On Linux, check that a supported desktop keyring is running. |
-| Port `6301` is already in use | Close the other companion or standalone member prover, then open the companion. Keep the original CLI credential available if migrating a prior Linux enrollment. |
+| Port `6301` is already in use | Close the other companion, standalone member prover, or application using the port, then retry in the setup wizard. Keep the original CLI credential available if migrating a prior Linux enrollment. |
 | Port `6300` is already in use | Stop the other proof server before submitting. CyberShield Companion uses the container it starts on this port. |

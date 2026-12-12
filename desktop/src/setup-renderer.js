@@ -12,23 +12,26 @@ let origin;
 let configured = false;
 let ready = false;
 let complete = false;
+let busy = false;
+let recovering = false;
 
-function render(busy = false) {
+function render() {
   element('origin').hidden = !origin;
   element('origin').textContent = origin ?? '';
-  element('site-instructions').hidden = configured;
+  element('site-instructions').hidden = Boolean(origin);
   choose.hidden = configured;
   choose.disabled = busy || complete;
   docker.disabled = busy || !origin || complete;
   guide.disabled = busy || complete;
   start.disabled = busy || complete;
   finish.disabled = busy || !origin || !ready || complete;
-  finish.textContent = configured ? 'Finish setup' : 'Trust this site and finish';
+  finish.textContent = recovering ? 'Retry member prover' : configured ? 'Finish setup' : 'Trust this site and finish';
   element('complete').hidden = !complete;
 }
 
 async function act(action, handle) {
-  render(true);
+  busy = true;
+  render();
   error.textContent = '';
   try {
     const result = await action();
@@ -37,6 +40,7 @@ async function act(action, handle) {
   } catch {
     error.textContent = 'Setup could not continue. Try again.';
   } finally {
+    busy = false;
     render();
   }
 }
@@ -78,4 +82,10 @@ finish.addEventListener('click', () => void act(setup.finish, (result) => {
   progress.textContent = '';
 }));
 setup.onProgress((message) => { progress.textContent = message; });
-void act(setup.status, (result) => { ({ origin, configured, ready } = result); });
+setup.onSite((siteOrigin) => { origin = siteOrigin; render(); });
+void act(setup.status, (result) => {
+  origin = result.origin ?? origin;
+  ({ configured, ready } = result);
+  recovering = Boolean(result.startupIssue);
+  if (recovering) error.textContent = result.startupIssue;
+});

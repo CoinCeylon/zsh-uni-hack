@@ -8,4 +8,5 @@ contextBridge.exposeInMainWorld('companionSetup', {
   startDocker: () => ipcRenderer.invoke('setup:start-docker'),
   finish: () => ipcRenderer.invoke('setup:finish'),
   onProgress: (callback) => { ipcRenderer.on('setup:progress', (_event, message) => callback(message)); },
+  onSite: (callback) => { ipcRenderer.on('setup:site', (_event, origin) => callback(origin)); },
 });

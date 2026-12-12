@@ -1,7 +1,23 @@
 name: Build CyberShield Companion installers
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/companion-installers.yml
+      - desktop/**
+      - contracts-midnight/**
+      - backend/scripts/member-prover*.ts
+      - backend/src/schemas/**
+      - frontend/app/api/companion/**
+      - frontend/components/companion-download.tsx
+      - frontend/lib/companion-*
+      - frontend/tests/workspace.test.mjs
   workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: Sign the Windows installer for distribution
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +34,7 @@ jobs:
             --output "$RUNNER_TEMP/compact-installer.sh"
           sh "$RUNNER_TEMP/compact-installer.sh"
           export PATH="$HOME/.local/bin:$HOME/.compact/bin:$PATH"
-          compact update 0.36.1
+          compact update 0.37.0
           npm run compile --prefix contracts-midnight
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -54,9 +70,34 @@ jobs:
       - run: npm ci --prefix desktop
       - run: npm test --prefix desktop
       - name: Package installers for validation
+        if: github.event_name != 'workflow_dispatch' || matrix.name != 'windows-x64' || !inputs.sign_windows
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run package --prefix desktop -- ${{ matrix.target }} --publish never -c.npmRebuild=false
+      - name: Package signed Windows installer
+        if: github.event_name == 'workflow_dispatch' && matrix.name == 'windows-x64' && inputs.sign_windows
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD) {
+            throw 'Configure WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD before requesting a signed build.'
+          }
+          npm run package --prefix desktop -- --win nsis --x64 --publish never -c.npmRebuild=false -c.win.forceCodeSigning=true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build the web app for Windows download verification
+        if: matrix.name == 'windows-x64'
+        run: |
+          npm ci --prefix frontend
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build --prefix frontend
+      - name: Verify Windows installation and web download
+        if: matrix.name == 'windows-x64'
+        env:
+          EXPECT_SIGNED_INSTALLER: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_windows }}
+        shell: pwsh
+        run: ./desktop/scripts/verify-windows-installer.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: companion-${{ matrix.name }}

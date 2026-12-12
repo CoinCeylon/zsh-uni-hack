@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { loadSettings, parseSetupFile, saveOrigin, validateOrigin } from '../src/setup-config.mjs';
+import { loadSettings, parseSetupFile, saveOrigin, setupOriginFromArgs, validateOrigin } from '../src/setup-config.mjs';
 import { createDockerSetup, isLocalDockerEndpoint } from '../src/docker-setup.mjs';
-import { hasSecureStorage } from '../src/credentials.mjs';
+import { encryptedCredential, hasSecureStorage } from '../src/credentials.mjs';
 import image from '../../frontend/lib/companion-proof-image.json' with { type: 'json' };
 
 test('accepts exact hosted and local origins and validates the web handoff shape', () => {
@@ -35,11 +35,58 @@ test('persists the confirmed origin without overwriting managed fields or creden
   await assert.rejects(loadSettings(path, { CYBERSHIELD_PROOF_PORT: '16301' }), /distinct ports/);
 });
 
+test('reads a Windows setup link from launch arguments', () => {
+  const origin = 'https://shield.example.test:8443';
+  const link = `cybershield-companion://setup?origin=${encodeURIComponent(origin)}`;
+  assert.equal(setupOriginFromArgs(['CyberShield Companion.exe', link, '--flag']), origin);
+  assert.equal(setupOriginFromArgs(['app.exe', 'cybershield-companion://setup?origin=http%3A%2F%2Flocalhost%3A3000']), 'http://localhost:3000');
+});
+
+test('ignores setup links with untrusted addresses or ambiguous parameters', () => {
+  const origin = 'https%3A%2F%2Fshield.example.test';
+  const prefix = 'cybershield-companion://';
+  for (const input of [
+    '', 'https://shield.example.test', `${prefix}other?origin=${origin}`,
+    `${prefix}setup?origin=${origin}&origin=${origin}`, `${prefix}setup?origin=${origin}&extra=1`,
+    `${prefix}setup?origin=${origin}#ignored`, `${prefix}user@setup?origin=${origin}`,
+    `${prefix}setup?origin=http%3A%2F%2Fshield.example.test`,
+    `${prefix}setup?origin=${origin}%2Fworkspace`, `${prefix}setup?origin=invalid`,
+    `${prefix}setup?origin=${origin}${'x'.repeat(4096)}`,
+  ]) assert.equal(setupOriginFromArgs(['app.exe', input]), undefined, input.slice(0, 100));
+});
+
 test('requires encryption and rejects Linux fallback storage', () => {
   const secure = { isEncryptionAvailable: () => true };
   assert.equal(hasSecureStorage(secure, 'darwin'), true);
   assert.equal(hasSecureStorage({ isEncryptionAvailable: () => false }, 'win32'), false);
   assert.equal(hasSecureStorage({ ...secure, getSelectedStorageBackend: () => 'basic_text' }, 'linux'), false);
+});
+
+test('creates one enrollment credential and reads it through secure storage after a restart', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'cybershield-credential-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const protectedBytes = Buffer.from('secure storage test fixture');
+  let storedSecret;
+  const secureStorage = {
+    isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => 'gnome_libsecret',
+    encryptString: (secret) => {
+      assert.equal(storedSecret, undefined);
+      storedSecret = secret;
+      return protectedBytes;
+    },
+    decryptString: (bytes) => {
+      assert.deepEqual(bytes, protectedBytes);
+      return storedSecret;
+    },
+  };
+  const credential = encryptedCredential(directory, secureStorage);
+  assert.equal(await credential(false), undefined);
+  const [first, second] = await Promise.all([credential(true), credential(true)]);
+  assert.match(first, /^[a-f0-9]{64}$/);
+  assert.equal(second, first);
+  assert.deepEqual(await readFile(join(directory, 'member-secret.enc')), protectedBytes);
+  assert.equal(await encryptedCredential(directory, secureStorage)(false), first);
 });
 
 test('accepts Docker sockets on Linux, macOS and Windows and rejects remote contexts', () => {
@@ -76,6 +123,43 @@ test('rejects remote Docker and non-Linux engines before pulling', async () => {
   await assert.rejects(remote.prepare(), /local Docker context/i);
   const windows = createDockerSetup({ env: { DOCKER_HOST: 'npipe:////./pipe/docker_engine' }, run: async () => 'windows' });
   await assert.rejects(windows.prepare(), /Linux containers/i);
+});
+
+test('identifies a missing Windows Docker CLI and recommends Docker Desktop', async () => {
+  const windowsEngine = 'npipe:////./pipe/dockerDesktopLinuxEngine';
+  const missing = async () => { throw Object.assign(new Error('Missing command'), { code: 'ENOENT' }); };
+  const recommendation = /Docker CLI was not found.*Install Docker Desktop for Windows.*Docker installation help/;
+
+  for (const env of [{}, { DOCKER_HOST: windowsEngine }]) {
+    const docker = createDockerSetup({ platform: 'win32', env, run: missing });
+    await assert.rejects(docker.prepare(), recommendation);
+    await assert.rejects(docker.start(), recommendation);
+  }
+
+  const stopped = createDockerSetup({
+    platform: 'win32', env: { DOCKER_HOST: windowsEngine },
+    run: async () => { throw Object.assign(new Error('Engine unavailable'), { code: 1 }); },
+  });
+  await assert.rejects(stopped.prepare(), /Start Docker and verify/);
+});
+
+test('finds Docker Desktop installed for the current Windows user on retry', async (t) => {
+  const localAppData = await mkdtemp(join(tmpdir(), 'cybershield-docker-'));
+  t.after(() => rm(localAppData, { recursive: true, force: true }));
+  const bin = join(localAppData, 'Programs', 'DockerDesktop', 'resources', 'bin');
+  const cli = join(bin, 'docker.exe');
+  const docker = createDockerSetup({
+    platform: 'win32', env: { LOCALAPPDATA: localAppData, DOCKER_HOST: 'npipe:////./pipe/dockerDesktopLinuxEngine' },
+    run: async (executable, [command]) => {
+      if (executable === 'docker') throw Object.assign(new Error('Missing command'), { code: 'ENOENT' });
+      assert.equal(executable, cli);
+      return command === 'info' ? 'linux' : '';
+    },
+  });
+  await assert.rejects(docker.prepare());
+  await mkdir(bin, { recursive: true });
+  await writeFile(cli, 'CLI path fixture');
+  await docker.prepare();
 });
 
 test('selects the startup command for each supported operating system', async () => {

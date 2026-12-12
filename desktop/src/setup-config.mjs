@@ -28,6 +28,21 @@ export function parseSetupFile(contents) {
   return handoff.parse(JSON.parse(contents));
 }
 
+export const windowsSetupProtocol = 'cybershield-companion';
+
+export function setupOriginFromArgs(args) {
+  const prefix = `${windowsSetupProtocol}://setup?`;
+  const link = args.find((arg) => arg.startsWith(prefix));
+  if (!link || Buffer.byteLength(link) > maxSetupBytes || link.includes('#')) return undefined;
+  const params = new URLSearchParams(link.slice(prefix.length));
+  if (params.size !== 1 || !params.has('origin')) return undefined;
+  try {
+    return validateOrigin(params.get('origin'));
+  } catch {
+    return undefined;
+  }
+}
+
 export async function loadSettings(path, env = process.env) {
   let saved = {};
   try {
