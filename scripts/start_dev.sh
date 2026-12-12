@@ -36,6 +36,7 @@ cleanup() {
   echo "Shutting down CyberShield Exchange services..."
   for pid in "${PIDS[@]}"; do
     if kill -0 "$pid" 2>/dev/null; then
+      pkill -P "$pid" 2>/dev/null || true
       kill "$pid" 2>/dev/null || true
     fi
   done
@@ -81,7 +82,7 @@ for _ in $(seq 1 30); do
 done
 
 echo "[START] Frontend on http://localhost:3000 ..."
-BACKEND_URL="http://127.0.0.1:${BACKEND_PORT}" npm run dev --prefix frontend &
+PORT=3000 BACKEND_URL="http://127.0.0.1:${BACKEND_PORT}" npm run dev --prefix frontend &
 PIDS+=("$!")
 
 echo ""
