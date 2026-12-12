@@ -54,7 +54,7 @@ function projectSubmission(record: IntakeRecord): Submission {
   return {
     id: record.id, stage: stages[index], timeWindow: timeWindow(record.created),
     proofVerified: index >= 2 ? true : undefined,
-    receiptId: index >= 3 ? record.receipt.id : undefined,
+    receiptId: index >= 4 ? record.receipt.id : undefined,
     campaignId: index >= 5 ? record.campaignId : undefined,
   };
 }
@@ -150,7 +150,7 @@ export function campaign(id: string, user?: Account, tracking?: string) {
 }
 
 export function receipt(id: string, user?: Account, tracking?: string) {
-  const generated = [...state.submissions.values()].find((record) => record.receipt.id === id && elapsedStage(record) >= 3);
+  const generated = [...state.submissions.values()].find((record) => record.receipt.id === id && elapsedStage(record) >= 4);
   if (generated && tracking && generated.tokenHash === hash(tracking)) return generated.receipt;
   if (!user || (user.role !== 'admin' && !warnings(user).some((warning) => warning.receiptId === id))) return undefined;
   return generated?.receipt ?? fixtures.receipts.find((record) => record.id === id);
