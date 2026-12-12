@@ -4,10 +4,11 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError, message, mockProof, post } from '../lib/api';
 import { categories, indicatorTypes, sectors, type Account } from '../lib/contracts';
 import { detectionTimestamp, localDateTime } from '../lib/detection-time.mjs';
-import { enrollMemberDevice, requestMemberProof } from '../lib/member-proof';
+import { enrollMemberDevice, requestMemberProof, type EnrollmentStatus } from '../lib/member-proof';
+import type { Tracking } from '../lib/submission-tracking';
+import { useResource } from './resources';
 import { ErrorNotice, Panel, label } from './ui';
 
-export type Tracking = { id: string; trackingToken: string };
 type DemoOrg = 'Bank A' | 'Telco B' | 'Hospital C';
 const anonymous = { credentials: 'omit', referrerPolicy: 'no-referrer' } as const;
 type PendingSubmission = { key: string; payload: object };
@@ -17,6 +18,39 @@ const examples: Record<DemoOrg, string> = {
   'Hospital C': 'hospital-login-verify[.]example',
 };
 
+function DeviceSetup({ disabled }: { disabled: boolean }) {
+  const { data, error } = useResource<EnrollmentStatus>('account/midnight-enrollment', undefined, 5000);
+  const [enrolled, setEnrolled] = useState(false);
+  const [settingUp, setSettingUp] = useState(false);
+  const [setupNotice, setSetupNotice] = useState('');
+
+  async function setupDevice() {
+    if (enrolled || data?.status !== 'available' || settingUp) return;
+    setSettingUp(true);
+    setSetupNotice('');
+    try {
+      await enrollMemberDevice();
+      setEnrolled(true);
+    } catch (cause) {
+      setSetupNotice(message(cause));
+    } finally {
+      setSettingUp(false);
+    }
+  }
+
+  if (enrolled || data?.status === 'enrolled') {
+    return <p role="status">A device is enrolled for this account. Use the enrolled device for live submissions.</p>;
+  }
+  if (error) return <ErrorNotice text={error} />;
+  if (data?.status === 'unavailable') return null;
+  return <div className="form-actions">
+    <button type="button" className="secondary-button" disabled={disabled || settingUp || !data} onClick={() => void setupDevice()}>
+      {settingUp ? 'Enrolling…' : 'Set up this device'}
+    </button>
+    {setupNotice && <ErrorNotice text={setupNotice} />}
+  </div>;
+}
+
 export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepted: (result: Tracking) => void }) {
   const [sample, setSample] = useState('');
   const [detection, setDetection] = useState({ date: '', time: '' });
@@ -24,21 +58,6 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingSubmission>();
-  const [settingUp, setSettingUp] = useState(false);
-  const [setupNotice, setSetupNotice] = useState('');
-
-  async function setupDevice() {
-    setSettingUp(true);
-    setSetupNotice('');
-    try {
-      await enrollMemberDevice();
-      setSetupNotice('This device is enrolled.');
-    } catch (cause) {
-      setSetupNotice(message(cause));
-    } finally {
-      setSettingUp(false);
-    }
-  }
 
   async function send(attempt: PendingSubmission) {
     try {
@@ -154,10 +173,7 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
         </form>
       </Panel>
       <Panel title="Submission privacy" action={<span className="stat-icon teal"><Fingerprint size={20} /></span>}>
-        <div className="panel-copy"><p>Use a public, defanged observable. Leave out internal addresses and customer or employee details.</p><p>The intake request uses a proof independently of your account. The service controls verification and what other users can see.</p><p className="small-muted">In live mode, generate your proof with the Midnight member prover running on your device.</p>{!demoOrg && <div className="form-actions">
-          <button type="button" className="secondary-button" disabled={settingUp || busy} onClick={() => void setupDevice()}> {settingUp ? 'Enrolling…' : 'Set up this device'}</button>
-          {setupNotice && <p role="status">{setupNotice}</p>}
-        </div>}</div>
+        <div className="panel-copy"><p>Use a public, defanged observable. Leave out internal addresses and customer or employee details.</p><p>The intake request uses a proof independently of your account. The service controls verification and what other users can see.</p><p className="small-muted">In live mode, generate your proof with the Midnight member prover running on your device.</p>{!demoOrg && <DeviceSetup disabled={busy} />}</div>
       </Panel>
     </div>
   </>;

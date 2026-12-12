@@ -11,7 +11,7 @@ Sources for current behavior are the [mock route handler](mock/http.ts), [fronte
 - **Success.** Return the object or array as the response body. The current client parses JSON on every response, including logout. A `204`, HTML error response, or new wrapper such as `{ "data": … }` requires a client change.
 - **Errors.** The current format is `{ "error": "Safe message for the user." }`. The client uses the HTTP status independently of the text. Use `400` for invalid payloads, `401` for missing or invalid authentication, `403` for insufficient permission or an incomplete first login, `404` for an unavailable record, and `409` for a conflict. The mock may reject a cross-origin write with `403` before endpoint-specific validation.
 - **Account session.** Sign-in, first-login password change, and the demo endpoint issue an opaque `shield_session` cookie. The mock uses `HttpOnly`, `SameSite=Strict`, `Path=/`, and `Secure` over HTTPS. Lifetime defaults to 3,600 seconds and is configurable. The server resolves the cookie to the account and role on each protected request.
-- **Anonymous intake and tracking.** Submission sends the IOC and proof using `credentials: "omit"`. Subsequent tracking requests use `Authorization: Bearer <trackingToken>` with account credentials omitted. The token is scoped to the submission and its authorized linked records. Keep it out of URLs, audit entries, and application logs. The current browser saves it in tab session storage.
+- **Anonymous intake and tracking.** Submission sends the IOC and proof using `credentials: "omit"`. Subsequent tracking requests use `Authorization: Bearer <trackingToken>` with account credentials omitted. The token is scoped to the submission and its authorized linked records. Keep it out of URLs, audit entries, and application logs. The browser saves up to 25 tracking capabilities per analyst in local storage on this browser profile. Signing out preserves that history. Demo sessions use tab storage.
 - **Authorization and caching.** Authorize records and individual fields before returning them. This includes dashboard aggregates, nested indicators, graph evidence, list entries, and receipt links. The mock sends `Cache-Control: no-store`. For record detail, return the same unavailable response for unknown and unauthorized IDs after the required credential check, as the mock does.
 
 ## Endpoint inventory
@@ -23,6 +23,7 @@ Sources for current behavior are the [mock route handler](mock/http.ts), [fronte
 | `POST /api/admin/join-requests/:id/approve` | Admin | `{}` | `201` [invitation result](#join-requests-and-approval) |
 | `GET /api/admin/users` | Admin | None | `200` [user list](#user-list-and-revocation) |
 | `POST /api/admin/users/:username/revoke` | Admin | `{}` | `200 { "revoked": true }` |
+| `GET /api/account/midnight-enrollment` | Active analyst | None | `200 { "status": "available" \| "enrolled" \| "unavailable" }` |
 | `POST /api/account/midnight-enrollment` | Active analyst | [Device commitment](#midnight-enrollment-and-membership-sync) | `201` first enrollment or `200` repeat |
 | `GET /api/midnight/membership` | Public, live only | None | `200` [membership snapshot](#midnight-enrollment-and-membership-sync) |
 | `POST /api/auth/login` | Public | [Login](#login) | `200 Account` + session cookie |
@@ -73,6 +74,8 @@ All fields are required. Organization is trimmed and must contain 2–120 charac
 `GET /api/admin/users` returns an array containing `username`, `displayName`, `email`, `role`, `sector`, `revokedAt` (ISO 8601 timestamp or null), and `enrolled` (boolean). These fields are admin-only. `POST /api/admin/users/:username/revoke` invalidates the analyst's sessions and removes their commitment from the active membership tree if enrolled. Repeating a successful revocation returns `200`. An invalid target returns `404`. A concurrent membership change can return `409`.
 
 ### Midnight enrollment and membership sync
+
+`GET /api/account/midnight-enrollment` returns the signed-in analyst's enrollment status. `available` means the account can enroll, `enrolled` means it already has a device, and `unavailable` means live enrollment is disabled. The response contains no commitment. The frontend offers setup only while the account is eligible.
 
 `POST /api/account/midnight-enrollment` accepts `{ "commitment": "<64 lowercase hex characters>" }`. It requires an active, non-demo analyst session. The local prover computes the public commitment from the device's secret. First enrollment returns `201 { "enrolled": true }`. A repeat with the same commitment returns `200` with the same body. A conflicting credential or full tree returns `409`. Live membership unavailable returns `503`.
 

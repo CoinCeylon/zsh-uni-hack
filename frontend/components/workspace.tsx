@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, ArrowUpRight, Bell, ChevronDown, CircleHelp, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, UserRound, UserRoundPlus } from 'lucide-react';
+import { Activity, ArrowUpRight, Bell, ChevronDown, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, UserRound, UserRoundPlus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, message, post } from '../lib/api';
@@ -8,7 +8,8 @@ import type { Account, Warning, WorkspaceSummary } from '../lib/contracts';
 import { FirstPassword, SignInScreen } from './auth';
 import { AdminOnboarding } from './onboarding';
 import { Dashboard } from './dashboard';
-import { LogEvent, ProfileForm, type Tracking } from './forms';
+import { readTracking, saveTracking, type Tracking } from '../lib/submission-tracking';
+import { LogEvent, ProfileForm } from './forms';
 import { ActivityView, CampaignDetail, IndicatorsView, ReceiptDetail, SubmissionDetail, SubmissionMonitor, WarningDetail, WarningsView, useResource } from './resources';
 import { Badge, Brand, ErrorNotice, Loading, dateTime } from './ui';
 
@@ -27,15 +28,14 @@ const adminNavigation = [
 const demoOrgs = ['Bank A', 'Telco B', 'Hospital C'] as const;
 type DemoOrg = typeof demoOrgs[number];
 
-function getTracking(): Tracking[] {
-  try {
-    const stored = JSON.parse(sessionStorage.getItem('shield-tracking') ?? '[]') as unknown;
-    return Array.isArray(stored) ? stored.filter((item): item is Tracking => typeof item?.id === 'string' && typeof item?.trackingToken === 'string') : [];
-  } catch (cause) {
-    if (cause instanceof SyntaxError || cause instanceof DOMException) return [];
-    throw cause;
-  }
-}
+// Read storage lazily so browser privacy settings can fall back to in-memory receipts.
+const browserTracking = (demo: boolean) => {
+  const storage = demo ? 'sessionStorage' : 'localStorage';
+  return {
+    getItem: (key: string) => window[storage].getItem(key),
+    setItem: (key: string, value: string) => window[storage].setItem(key, value),
+  };
+};
 
 function useNotifications(account: Account, expired: () => void) {
   const [notifications, setNotifications] = useState<Warning[]>([]);
@@ -123,7 +123,6 @@ export function Workspace({ signIn = false }: { signIn?: boolean }) {
 
   async function signOut() {
     await post('auth/logout', {});
-    sessionStorage.removeItem('shield-tracking');
     setAccount(undefined);
     router.replace('/sign-in');
   }
@@ -131,7 +130,6 @@ export function Workspace({ signIn = false }: { signIn?: boolean }) {
   if (loading) return <main className="center-screen"><Loading /></main>;
   if (error) return <main className="center-screen"><ErrorNotice text={error} /><a href="/sign-in" className="primary-button">Open sign-in</a></main>;
   if (!account) return <SignInScreen invitation={invitation} onSignedIn={signedIn} onDemo={async (role) => {
-    sessionStorage.removeItem('shield-tracking');
     signedIn(await post<Account>('demo', { role }));
   }} />;
   if (account.firstLogin) return <FirstPassword onSaved={signedIn} />;
@@ -147,7 +145,8 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
   account: Account; onProfile: (account: Account) => void; onSignOut: () => Promise<void>; onExpired: () => void;
 }) {
   const [view, setView] = useState(() => location.hash.slice(1) || 'dashboard');
-  const [tracking, setTracking] = useState<Tracking[]>(getTracking);
+  const [tracking, setTracking] = useState<Tracking[]>(() =>
+    account.role === 'analyst' ? readTracking(browserTracking(Boolean(account.demo)), account.username) : []);
   const [token, setToken] = useState<string>();
   const [org, setOrg] = useState<DemoOrg>('Hospital C');
   const [menu, setMenu] = useState(false);
@@ -181,8 +180,7 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
   };
 
   function accepted(result: Tracking) {
-    const next = [result, ...tracking].slice(0, 25);
-    sessionStorage.setItem('shield-tracking', JSON.stringify(next));
+    const next = saveTracking(browserTracking(Boolean(account.demo)), account.username, result, tracking);
     setTracking(next);
     open('submission/' + result.id);
     setToken(result.trackingToken);
@@ -202,7 +200,7 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
     if (section === 'submission' && id) return <SubmissionDetail id={id} token={selectedToken} open={open} admin={admin} />;
     if (!admin && section === 'log') return <LogEvent demoOrg={account.demo ? org : undefined} onAccepted={accepted} />;
     if (section === 'profile') return <ProfileForm account={account} onSaved={onProfile} />;
-    if (!admin && section === 'tracking') return <><header className="page-header"><div><h1>My submissions</h1><p>Anonymous tracking links available in this browser tab.</p></div></header>
+    if (!admin && section === 'tracking') return <><header className="page-header"><div><h1>My submissions</h1><p>Anonymous tracking links saved in this browser.</p></div></header>
       <section className="panel tracking-list">{tracking.length ? tracking.map((entry) => <button className="table-link" key={entry.id} onClick={() => open('submission/' + entry.id)}><FileClock size={17} /><code>{entry.id}</code><ArrowUpRight size={15} /></button>) :
         <p className="panel-copy">There are no tracked submissions yet. <button className="text-action" onClick={() => open('log')}>Log an event <ArrowUpRight size={15} /></button></p>}</section></>;
     if (admin && section === 'indicators') return <IndicatorsView open={open} />;
@@ -227,7 +225,6 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
         {admin && <><div className="nav-label">Administration</div>{renderNav(adminNavigation)}</>}</nav>
       <div className="sidebar-bottom">
         {account.demo && !admin && <label className="demo-select">Demo organization<select value={org} onChange={(event) => setOrg(event.target.value as DemoOrg)}>{demoOrgs.map((name) => <option key={name}>{name}</option>)}</select></label>}
-        <div className="sidebar-foot"><CircleHelp size={16} /><span>Mock environment</span><i /></div>
       </div>
     </aside>
     {menu && <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setMenu(false)} />}

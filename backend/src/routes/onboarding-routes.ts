@@ -72,6 +72,16 @@ export function createOnboardingRouter(
     return res.json({ merkleRoot: state.merkleRoot, leaves: state.memberLeaves, epoch: state.activeEpoch });
   });
 
+  router.get('/account/midnight-enrollment', requireActiveSession, (req: RequestContext, res) => {
+    const user = req.user!;
+    if (user.role !== 'analyst') return res.status(403).json({ error: 'Analyst access required.' });
+    if (user.demo || !midnight.prepareMembership || !repo.getMidnightState()) {
+      return res.json({ status: 'unavailable' });
+    }
+    const enrolled = db.prepare('SELECT 1 FROM account_member_enrollments WHERE username = ?').get(user.username);
+    return res.json({ status: enrolled ? 'enrolled' : 'available' });
+  });
+
   router.post('/account/midnight-enrollment', requireActiveSession, async (req: RequestContext, res) => {
     const user = req.user!;
     if (user.role !== 'analyst' || user.demo) return res.status(403).json({ error: 'An approved analyst account is required.' });

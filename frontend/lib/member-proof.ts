@@ -27,7 +27,12 @@ async function requestDevice<T>(path: string, input: object, timeout: number): P
   return result as T;
 }
 
+export type EnrollmentStatus = { status: 'available' | 'enrolled' | 'unavailable' };
+
 export async function enrollMemberDevice(): Promise<void> {
+  const { status } = await api<EnrollmentStatus>('account/midnight-enrollment');
+  if (status === 'enrolled') return;
+  if (status !== 'available') throw new Error('Live device enrollment is unavailable.');
   const { commitment } = await requestDevice<{ commitment: string }>('enrollment', {}, 10_000);
   await post('account/midnight-enrollment', { commitment });
 }

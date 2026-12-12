@@ -5,7 +5,7 @@ import { api, message, trackingOptions } from '../lib/api';
 import { stages, type Activity, type Campaign, type Indicator, type Receipt, type Submission, type Warning } from '../lib/contracts';
 import { WarningTable } from './dashboard';
 import { CampaignGraph } from './campaign-graph';
-import { LogoMark, Badge, Empty, ErrorNotice, Loading, Panel, TextAction, dateTime, label } from './ui';
+import { LogoMark, Badge, Empty, ErrorNotice, Filter, Loading, Panel, TextAction, dateTime, label } from './ui';
 
 type Open = (view: string) => void;
 
@@ -65,14 +65,8 @@ export function WarningsView({ open, admin }: { open: Open; admin: boolean }) {
   </>;
 }
 
-function Filter({ name, value, options, onChange }: { name: string; value: string; options: readonly string[]; onChange: (value: string) => void }) {
-  return <select className="filter" aria-label={name} value={value} onChange={(event) => onChange(event.target.value)}>
-    <option value="">All {name.toLowerCase()}</option>{options.map((option) => <option key={option} value={option}>{label(option)}</option>)}
-  </select>;
-}
-
-function Verification({ verified, receiptId, open }: { verified?: boolean; receiptId?: string; open: Open }) {
-  return <Panel title="Verification" action={<span className="stat-icon teal"><LogoMark size={20} /></span>}>
+function Verification({ verified, receiptId, open, darkLogo }: { verified?: boolean; receiptId?: string; open: Open; darkLogo?: boolean }) {
+  return <Panel title="Verification" action={<span className="stat-icon teal"><LogoMark size={20} dark={darkLogo} /></span>}>
     <div className="panel-copy">
       <dl className="details"><dt>Midnight proof</dt><dd>{verified === undefined ? 'Unavailable' : verified ? 'Verified by service' : 'Verification failed'}</dd>
         <dt>Cardano receipt</dt><dd>{receiptId ? 'Receipt available' : 'Unavailable'}</dd></dl>
@@ -152,7 +146,7 @@ export function SubmissionDetail({ id, token, open, admin }: { id: string; token
         {data.retrying && <p className="panel-copy"><AlertCircle size={16} /> The service is retrying this step.</p>}
         {data.campaignId && <div className="panel-copy"><TextAction onClick={() => open('campaign/' + data.campaignId)}>Inspect linked campaign</TextAction></div>}
       </Panel>
-      <Verification verified={data.proofVerified} receiptId={data.receiptId} open={open} />
+      <Verification verified={data.proofVerified} receiptId={data.receiptId} open={open} darkLogo={!admin} />
     </div>}</ResourceState>
   </>;
 }

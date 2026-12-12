@@ -57,6 +57,9 @@ async function accountRoute(path: string, request: Request) {
     return json(account(updated), 200, startSession(request, updated));
   }
   if (user.firstLogin) return error('Change your initial password to continue.', 403);
+  if (path === 'GET /account/midnight-enrollment') {
+    return user.role === 'analyst' ? json({ status: 'unavailable' }) : error('Analyst access required.', 403);
+  }
   if (path === 'PATCH /account/me') {
     const data = await body(request, profile);
     if (!data.success) return error('Enter a valid name and email address.', 400);

@@ -80,8 +80,16 @@ test('an approved analyst generates a real proof locally and loses membership wh
     username: application.username, invitation: approved.body.invitation, password: approved.body.initialPassword,
   });
   assert.ok(firstLogin.cookie);
-  const active = await request('auth/change-password', { password: randomBytes(24).toString('base64url') }, firstLogin.cookie);
+  const analystPassword = randomBytes(24).toString('base64url');
+  const active = await request('auth/change-password', { password: analystPassword }, firstLogin.cookie);
   assert.ok(active.cookie);
+
+  assert.equal((await request('account/midnight-enrollment')).status, 401);
+  assert.equal((await request('account/midnight-enrollment', undefined, admin.cookie)).status, 403);
+  assert.equal((await request('account/midnight-enrollment', undefined, firstLogin.cookie)).status, 401);
+  const beforeEnrollment = await request('account/midnight-enrollment', undefined, active.cookie);
+  assert.equal(beforeEnrollment.status, 200);
+  assert.deepEqual(beforeEnrollment.body, { status: 'available' });
 
   const device = (path: string, body: object) => fetch('http://127.0.0.1:' + port + '/' + path, {
     method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -95,6 +103,14 @@ test('an approved analyst generates a real proof locally and loses membership wh
   assert.equal((await request('account/midnight-enrollment', credential, admin.cookie)).status, 403);
   assert.equal((await request('account/midnight-enrollment', credential, active.cookie)).status, 201);
   assert.equal((await request('account/midnight-enrollment', credential, active.cookie)).status, 200);
+  const afterEnrollment = await request('account/midnight-enrollment', undefined, active.cookie);
+  assert.equal(afterEnrollment.status, 200);
+  assert.deepEqual(afterEnrollment.body, { status: 'enrolled' });
+  const newLogin = await request('auth/login', { username: application.username, password: analystPassword });
+  assert.ok(newLogin.cookie);
+  assert.deepEqual((await request('account/midnight-enrollment', undefined, newLogin.cookie)).body, { status: 'enrolled' });
+  const otherDevice = { commitment: randomBytes(32).toString('hex') };
+  assert.equal((await request('account/midnight-enrollment', otherDevice, active.cookie)).status, 409);
   const membership = await request('midnight/membership');
   assert.equal(membership.status, 200);
   assert.deepEqual(membership.body.leaves, [credential.commitment]);
@@ -118,6 +134,7 @@ test('an approved analyst generates a real proof locally and loses membership wh
   assert.equal(status.stage, 'PUBLISHED', JSON.stringify(status));
   assert.equal((await request('admin/users/' + application.username + '/revoke', {}, admin.cookie)).status, 200);
   assert.equal((await request('account/me', undefined, active.cookie)).status, 401);
+  assert.equal((await request('account/midnight-enrollment', undefined, newLogin.cookie)).status, 401);
   const revoked = await request('midnight/membership');
   assert.deepEqual(revoked.body.leaves, []);
   assert.notEqual(revoked.body.merkleRoot, membership.body.merkleRoot);
