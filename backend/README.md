@@ -2,15 +2,38 @@
 
 **Owner:** Person 4
 
-## Responsibilities
-- Expose REST & WebSocket API (`/api/threats/submit`, `/api/threats/feed`, `/api/warnings`).
-- Orchestrate Midnight ZK proof generation, Cardano Preprod tx submission, and AI/GNN correlation.
-- Persist threat records and broadcast real-time early warnings to the Frontend.
+## Overview
+Node.js + TypeScript REST & WebSocket backend orchestrating:
+1. **Validation & Canonicalization** (`src/schemas/canonicalizer.ts`, `src/schemas/schema-validator.ts`) aligned with `ai-engine/app/normalizer.py` and `/schemas/*.schema.json` (Ajv Draft 2020-12).
+2. **Privacy Verification** (`src/adapters/midnight.ts`) via `@cybershield/midnight` (`live` mode) or `MockMidnightVerifier` (`mock` mode) with persistent `nullifiers` and `midnight_state` tables in SQLite.
+3. **AI Correlation & Restart Replay** (`src/adapters/ai-engine.ts`) calling `POST /correlate` on FastAPI (`:8000`) and automatically replaying stored historical IOCs chronologically if `GET /health` reports `campaignCount === 0`.
+4. **Cardano Relayer Settlement** (`src/adapters/cardano.ts`, `src/db/anchor-store.ts`) implementing a durable `SqliteAnchorStore` (`AnchorStore`) for `@cybershield/cardano-settlement` with single-pending-anchor enforcement, atomic pre-broadcast persistence, and bounded exponential backoff retries.
+5. **REST & WebSocket Delivery** (`src/routes/`, `src/ws/alerts-ws.ts`) exposing all 19 endpoints from `frontend/ApiEndPoints.md` plus `WS /ws/alerts` with strict role/sector scoping and zero-PII intake logging.
 
-## Setup Checklist (Person 4)
-1. **Configure `.env` Credentials:**
-   - Obtain the shared testnet values from **Person 1** (`MIDNIGHT_WALLET_SEED`, running proof server at `http://localhost:6300`) and **Person 2** (`CARDANO_WALLET_MNEMONIC`, `CARDANO_RELAYER_KEY_HASH` (public Koios; optional `KOIOS_API_TOKEN`)).
-   - See [`../wallets/README.md`](../wallets/README.md) for full details.
-2. **Shared Data Contracts & AI Engine API:**
-   - Validate all payloads against [`../schemas/ioc.schema.json`](../schemas/ioc.schema.json), [`../schemas/submission.schema.json`](../schemas/submission.schema.json), [`../schemas/receipt.schema.json`](../schemas/receipt.schema.json), [`../schemas/campaign.schema.json`](../schemas/campaign.schema.json), and [`../schemas/warning.schema.json`](../schemas/warning.schema.json).
-   - For AI Engine (`http://localhost:8000`) request/response contracts, see [`../ai-engine/INTEGRATION.md`](../ai-engine/INTEGRATION.md).
+## Workflow State Machine
+```text
+RECEIVED → VALIDATED → PRIVACY_VERIFIED → CORRELATED → ANCHORED → PUBLISHED
+                                                                 ↘ REJECTED
+```
+
+## Setup & Commands
+1. Build the Cardano settlement SDK once:
+   ```bash
+   npm install --prefix contracts-cardano/offchain
+   npm run build --prefix contracts-cardano/offchain
+   ```
+2. Install, typecheck, test, and build the backend:
+   ```bash
+   npm install --prefix backend
+   npm run typecheck --prefix backend
+   npm run test:coverage --prefix backend
+   npm run build --prefix backend
+   ```
+3. Configure `.env` at the repository root (copied from `.env.example`) and run:
+   ```bash
+   npm run dev --prefix backend
+   ```
+4. To connect the Next.js frontend to the backend, start the frontend with `BACKEND_URL=http://localhost:4000`:
+   ```bash
+   BACKEND_URL=http://localhost:4000 npm run dev --prefix frontend
+   ```

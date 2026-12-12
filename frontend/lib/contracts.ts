@@ -1,7 +1,7 @@
 export const sectors = ['Banking', 'Telecom', 'Healthcare', 'Government', 'Energy', 'Enterprise', 'Other'] as const;
 export const indicatorTypes = ['domain', 'ip', 'url', 'file_hash', 'email_pattern', 'asn', 'other'] as const;
 export const categories = ['phishing', 'malware', 'c2', 'ransomware', 'credential_stuffing', 'ddos', 'other'] as const;
-export const stages = ['RECEIVED', 'VALIDATED', 'PRIVACY_VERIFIED', 'ANCHORED', 'CORRELATED', 'PUBLISHED'] as const;
+export const stages = ['RECEIVED', 'VALIDATED', 'PRIVACY_VERIFIED', 'CORRELATED', 'ANCHORED', 'PUBLISHED'] as const;
 
 export type Sector = typeof sectors[number];
 export type Role = 'analyst' | 'admin';

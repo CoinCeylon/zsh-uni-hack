@@ -123,6 +123,8 @@ compile_commands.json
 *.sqlite
 *.sqlite3
 *.db
+*.db-shm
+*.db-wal
 *.local
 midnight-level-db/
 wallets/.*-cache.json

@@ -1,7 +1,7 @@
 'use client';
 import { ArrowRight, ClipboardCopy, Fingerprint, Mail, Send, UserRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { api, message, mockProof, post } from '../lib/api';
+import { api, ApiError, message, mockProof, post } from '../lib/api';
 import { categories, indicatorTypes, sectors, type Account } from '../lib/contracts';
 import { detectionTimestamp, localDateTime } from '../lib/detection-time.mjs';
 import { ErrorNotice, Panel, label } from './ui';
@@ -38,10 +38,26 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
     const techniques = String(form.get('techniques') || '').trim().split(/[\s,]+/).filter(Boolean);
     setBusy(true);
     try {
+      let proof = mockProof();
+      if (demoOrg) {
+        try {
+          const generated = await post<{ proof: string }>('demo/proof', {
+            org: demoOrg,
+            type,
+            value,
+            category,
+          }, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+          proof = generated.proof;
+        } catch (proofError) {
+          if (!(proofError instanceof ApiError) || proofError.status !== 404) {
+            throw proofError;
+          }
+        }
+      }
       const result = await post<Tracking>('threats/submit', {
         type, value, category, detectedAt, sector,
         techniques: techniques.length ? techniques : undefined,
-        proof: mockProof(),
+        proof,
       }, { credentials: 'omit', referrerPolicy: 'no-referrer' });
       onAccepted(result);
     } catch (cause) {
