@@ -1,6 +1,6 @@
 # CyberShield frontend API contract
 
-This document specifies the 19 HTTP endpoints implemented by the frontend's server-side mock and the planned warning WebSocket. The mock wire contract is the compatibility baseline for backend development. Production differences and open decisions are listed separately. The [shared stage schemas](../schemas/README.md) describe internal records. Project those records into the browser-facing shapes below before returning them.
+This document specifies the browser-facing API, the local Midnight member prover, and the warning WebSocket. The live backend and server-side mock share the account and intelligence wire contracts where indicated. The [shared stage schemas](../schemas/README.md) describe internal records. Project those records into the browser-facing shapes below before returning them.
 
 Sources for current behavior are the [mock route handler](mock/http.ts), [frontend response types](lib/contracts.ts), [HTTP client](lib/api.ts), and [API integration tests](tests/workspace.test.mjs). Architecture and privacy decisions follow the [root README](../README.md) and [frontend build analysis](frontend_build_analysis.md).
 
@@ -18,6 +18,13 @@ Sources for current behavior are the [mock route handler](mock/http.ts), [fronte
 
 | Method and path | Access | Request body | Success body |
 | --- | --- | --- | --- |
+| `POST /api/join-requests` | Public | [Join request](#join-requests-and-approval) | `202 { "id": string, "status": "pending" }` |
+| `GET /api/admin/join-requests` | Admin | None | `200 JoinRequest[]` |
+| `POST /api/admin/join-requests/:id/approve` | Admin | `{}` | `201` [invitation result](#join-requests-and-approval) |
+| `GET /api/admin/users` | Admin | None | `200` [user list](#user-list-and-revocation) |
+| `POST /api/admin/users/:username/revoke` | Admin | `{}` | `200 { "revoked": true }` |
+| `POST /api/account/midnight-enrollment` | Active analyst | [Device commitment](#midnight-enrollment-and-membership-sync) | `201` first enrollment or `200` repeat |
+| `GET /api/midnight/membership` | Public, live only | None | `200` [membership snapshot](#midnight-enrollment-and-membership-sync) |
 | `POST /api/auth/login` | Public | [Login](#login) | `200 Account` + session cookie |
 | `POST /api/auth/logout` | Public, clears an existing session | Empty JSON object `{}` | `200 { "ok": true }` + expired cookie |
 | `POST /api/auth/register` | Admin | [Registration](#registration-and-invitations) | `201 InvitationPreview` in mock |
@@ -42,6 +49,43 @@ Sources for current behavior are the [mock route handler](mock/http.ts), [fronte
 **Active session** means a valid session whose account has completed first-login password change. An admin must have an active session unless an endpoint expressly allows first login.
 
 ## Account, invitation, and profile requests
+
+### Join requests and approval
+
+`POST /api/join-requests` accepts this public request body.
+
+```json
+{
+  "organization": "Example Hospital",
+  "username": "analyst.example",
+  "displayName": "Example Analyst",
+  "email": "analyst@example.test",
+  "sector": "Healthcare"
+}
+```
+
+All fields are required. Organization is trimmed and must contain 2–120 characters. The other fields follow the registration rules below. Invalid or extra fields, including `role`, return `400`. Existing requests or accounts for the username return `409`.
+
+`GET /api/admin/join-requests` returns pending requests with an additional `id` field. `POST /api/admin/join-requests/:id/approve` creates the analyst and records approval in one transaction. Unknown or already approved requests return `404`. An accepted email delivery returns `{ "delivery": "sent" }`. When mail is unconfigured or fails, the response includes `delivery: "manual"` or `"failed"` and the invitation fields below. The invitation link uses `/sign-in#invite=<token>` so the browser keeps the token out of the initial HTTP request.
+
+### User list and revocation
+
+`GET /api/admin/users` returns an array containing `username`, `displayName`, `email`, `role`, `sector`, `revokedAt` (ISO 8601 timestamp or null), and `enrolled` (boolean). These fields are admin-only. `POST /api/admin/users/:username/revoke` invalidates the analyst's sessions and removes their commitment from the active membership tree if enrolled. Repeating a successful revocation returns `200`. An invalid target returns `404`. A concurrent membership change can return `409`.
+
+### Midnight enrollment and membership sync
+
+`POST /api/account/midnight-enrollment` accepts `{ "commitment": "<64 lowercase hex characters>" }`. It requires an active, non-demo analyst session. The local prover computes the public commitment from the device's secret. First enrollment returns `201 { "enrolled": true }`. A repeat with the same commitment returns `200` with the same body. A conflicting credential or full tree returns `409`. Live membership unavailable returns `503`.
+
+`GET /api/midnight/membership` takes no account credentials and returns `{ "merkleRoot": "<64 hex characters>", "leaves": ["<64 hex characters>"], "epoch": 1 }`. Leaves are ordered and can be empty. Use the snapshot as a unit. An unavailable live registry returns `503`.
+
+The loopback helper on the analyst's machine exposes two routes. The browser sends JSON and its configured frontend origin. The helper only listens on `127.0.0.1:6301` by default.
+
+| Local route | Request body | Success |
+| --- | --- | --- |
+| `POST /enrollment` | `{}` | `200 { "commitment": "<64 hex characters>" }` |
+| `POST /proof` | `{ "type": "domain", "value": "example[.]test", "category": "phishing", "leaves": [], "merkleRoot": "<64 hex characters>", "contractAddress": "<64 hex characters>" }` | `200 { "proof": "<serialized proof>" }` |
+
+Fetch `contractAddress` from `GET /api/health` under `dependencies.midnight`. A missing local membership or mismatched root returns `409`. A busy prover returns `429`. A local proving or credential service failure returns `503`. The secret stays on the device.
 
 ### Login
 
@@ -70,7 +114,7 @@ Success returns `Account` and replaces the previous browser session. Invalid fie
 
 ### Registration and invitations
 
-`POST /api/auth/register` is the route the frontend calls. In the mock, `POST /api/admin/invitations` runs the same account creation handler and takes the same body. It does not resend an invitation for an existing account.
+`POST /api/auth/register` and `POST /api/admin/invitations` are compatible direct analyst invitation routes for administrators. Both take the same body. The consortium access screen uses join-request approval. It does not resend an invitation for an existing account.
 
 ```json
 {
@@ -82,7 +126,7 @@ Success returns `Account` and replaces the previous browser session. Invalid fie
 }
 ```
 
-All fields are required in the mock. `username` is trimmed and lowercased. It must have 3–40 ASCII letters, digits, dots, underscores, or hyphens. `displayName` is trimmed and must contain 1–100 characters. `email` is a valid email address up to 200 characters. `role` and `sector` use the enums below. The mock requires `sector` for both roles. Success creates an account with `firstLogin: true` and returns:
+All fields are required in the mock. `username` is trimmed and lowercased. It must have 3–40 ASCII letters, digits, dots, underscores, or hyphens. `displayName` is trimmed and must contain 1–100 characters. `email` is a valid email address up to 200 characters. `role` must be `"analyst"` and `sector` uses the enum below. Success creates an account with `firstLogin: true` and returns:
 
 ```json
 {
@@ -93,7 +137,7 @@ All fields are required in the mock. `username` is trimmed and lowercased. It mu
 }
 ```
 
-This response powers the **mock outbox only**. Live registration must arrange backend delivery of the first-login link, username, and initial password to the registered email address. A live response should expose the permitted account and delivery outcome. The current frontend needs an adapter or UI change when replacing the preview with live delivery. Agree whether invitation delivery is part of registration or uses a separate endpoint. Errors are `400` invalid fields, `401` missing session, `403` wrong role or incomplete first login, and `409` duplicate username.
+The two direct invitation routes return credentials for administrator delivery. The join-request approval flow handles automated email when configured. Errors are `400` invalid fields, `401` missing session, `403` wrong role or incomplete first login, and `409` duplicate username.
 
 ### First-login password change
 
@@ -128,6 +172,8 @@ The current form sends both fields. Both are required under the mock's strict bo
 ### Indicator submission
 
 `POST /api/threats/submit`
+
+The optional `Idempotency-Key` request header accepts 32–96 letters, digits, underscores, or hyphens. Generate a fresh random key for each new attempt. After a timeout or retryable response, send the same key with the same validated request fields. The backend returns the original submission ID and tracking token. Reusing the key with changed fields returns `409`. In the live backend, the supplied key becomes the tracking credential. Keep it out of URLs and logs.
 
 ```json
 {

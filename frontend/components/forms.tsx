@@ -1,13 +1,16 @@
 'use client';
-import { ArrowRight, ClipboardCopy, Fingerprint, Mail, Send, UserRound } from 'lucide-react';
+import { Fingerprint, Send, UserRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, message, mockProof, post } from '../lib/api';
 import { categories, indicatorTypes, sectors, type Account } from '../lib/contracts';
 import { detectionTimestamp, localDateTime } from '../lib/detection-time.mjs';
+import { enrollMemberDevice, requestMemberProof } from '../lib/member-proof';
 import { ErrorNotice, Panel, label } from './ui';
 
 export type Tracking = { id: string; trackingToken: string };
 type DemoOrg = 'Bank A' | 'Telco B' | 'Hospital C';
+const anonymous = { credentials: 'omit', referrerPolicy: 'no-referrer' } as const;
+type PendingSubmission = { key: string; payload: object };
 const examples: Record<DemoOrg, string> = {
   'Bank A': 'bank-account-verify[.]example',
   'Telco B': 'telecom-account-verify[.]example',
@@ -20,9 +23,51 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
   const [issues, setIssues] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingSubmission>();
+  const [settingUp, setSettingUp] = useState(false);
+  const [setupNotice, setSetupNotice] = useState('');
+
+  async function setupDevice() {
+    setSettingUp(true);
+    setSetupNotice('');
+    try {
+      await enrollMemberDevice();
+      setSetupNotice('This device is enrolled.');
+    } catch (cause) {
+      setSetupNotice(message(cause));
+    } finally {
+      setSettingUp(false);
+    }
+  }
+
+  async function send(attempt: PendingSubmission) {
+    try {
+      const result = await post<Tracking>('threats/submit', attempt.payload, {
+        ...anonymous, headers: { 'Idempotency-Key': attempt.key }, signal: AbortSignal.timeout(15_000),
+      });
+      setPending(undefined);
+      onAccepted(result);
+    } catch (cause) {
+      const uncertain = !(cause instanceof ApiError) || cause.status >= 500 || [408, 429].includes(cause.status);
+      setPending(uncertain ? attempt : undefined);
+      setError(uncertain ? message(cause) + ' Retry the same submission to check whether it was received.' : message(cause));
+    }
+  }
+
+  async function retry() {
+    if (!pending) return;
+    setBusy(true);
+    setError('');
+    try {
+      await send(pending);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || pending) return;
     const form = new FormData(event.currentTarget);
     const fields = ['type', 'value', 'category', 'detectionDate', 'detectionTime'];
     const missing = fields.filter((field) => !String(form.get(field) ?? '').trim());
@@ -38,8 +83,12 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
     const techniques = String(form.get('techniques') || '').trim().split(/[\s,]+/).filter(Boolean);
     setBusy(true);
     try {
-      let proof = mockProof();
-      if (demoOrg) {
+      const health = await api<{ mode: string; dependencies?: { midnight: { mode: string; merkleRoot?: string; contractAddress?: string } } }>('health', { credentials: 'omit' });
+      const midnight = health.dependencies?.midnight;
+      let proof: string;
+      if (midnight?.mode === 'live' && !demoOrg) {
+        proof = await requestMemberProof({ type, value, category, contractAddress: midnight.contractAddress });
+      } else if (demoOrg) {
         try {
           const generated = await post<{ proof: string }>('demo/proof', {
             org: demoOrg,
@@ -49,17 +98,19 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
           }, { credentials: 'omit', referrerPolicy: 'no-referrer' });
           proof = generated.proof;
         } catch (proofError) {
-          if (!(proofError instanceof ApiError) || proofError.status !== 404) {
-            throw proofError;
-          }
+          if (!(proofError instanceof ApiError) || proofError.status !== 404 || midnight?.mode === 'live') throw proofError;
+          proof = mockProof();
         }
+      } else if (midnight?.mode === 'mock' || health.mode === 'mock') {
+        proof = mockProof();
+      } else {
+        throw new Error('The backend did not report an available Midnight proof mode.');
       }
-      const result = await post<Tracking>('threats/submit', {
+      await send({ key: crypto.randomUUID(), payload: {
         type, value, category, detectedAt, sector,
         techniques: techniques.length ? techniques : undefined,
         proof,
-      }, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-      onAccepted(result);
+      } });
     } catch (cause) {
       setError(message(cause));
     } finally {
@@ -97,12 +148,16 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
           </fieldset>
           <label>Target sector<select name="sector" defaultValue={demoOrg ? 'Healthcare' : ''}><option value="">No sector specified</option>{sectors.map((sector) => <option key={sector}>{sector}</option>)}</select></label>
           <label>MITRE ATT&CK techniques<input name="techniques" placeholder="T1566, T1078" /></label>
-          <div className="form-actions"><button className="primary-button" disabled={busy}><Send size={16} />{busy ? 'Submitting…' : 'Submit indicator'}</button>
+          <div className="form-actions"><button className="primary-button" disabled={busy || Boolean(pending)}><Send size={16} />{busy ? 'Submitting…' : 'Submit indicator'}</button>
+          {pending && <button type="button" className="secondary-button" disabled={busy} onClick={() => void retry()}>Retry original submission</button>}
           {demoOrg && <button type="button" className="secondary-button" onClick={() => setSample(examples[demoOrg])}>Use demo indicator</button>}</div>
         </form>
       </Panel>
       <Panel title="Submission privacy" action={<span className="stat-icon teal"><Fingerprint size={20} /></span>}>
-        <div className="panel-copy"><p>Use a public, defanged observable. Leave out internal addresses and customer or employee details.</p><p>The intake request uses a proof independently of your account. The service controls verification and what other users can see.</p><p className="small-muted">This workspace uses simulated proof and transaction outcomes.</p></div>
+        <div className="panel-copy"><p>Use a public, defanged observable. Leave out internal addresses and customer or employee details.</p><p>The intake request uses a proof independently of your account. The service controls verification and what other users can see.</p><p className="small-muted">In live mode, generate your proof with the Midnight member prover running on your device.</p>{!demoOrg && <div className="form-actions">
+          <button type="button" className="secondary-button" disabled={settingUp || busy} onClick={() => void setupDevice()}> {settingUp ? 'Enrolling…' : 'Set up this device'}</button>
+          {setupNotice && <p role="status">{setupNotice}</p>}
+        </div>}</div>
       </Panel>
     </div>
   </>;
@@ -138,70 +193,5 @@ export function ProfileForm({ account, onSaved }: { account: Account; onSaved: (
         <div><button className="primary-button" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button></div>
       </form>
     </Panel>
-  </>;
-}
-
-type Invitation = { invitation: string; initialPassword: string; username: string; email: string };
-export function RegisterUser() {
-  const [invitation, setInvitation] = useState<Invitation>();
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false);
-  async function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setBusy(true);
-    setError('');
-    setInvitation(undefined);
-    setCopied(false);
-    try {
-      const result = await post<Invitation>('auth/register', Object.fromEntries(form.entries()));
-      setInvitation(result);
-    } catch (cause) {
-      setError(message(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const link = invitation ? '/sign-in?invite=' + encodeURIComponent(invitation.invitation) : undefined;
-  async function copy() {
-    if (!invitation || !link) return;
-    try {
-      await navigator.clipboard.writeText([
-        'To: ' + invitation.email,
-        'First login: ' + new URL(link, location.origin).href,
-        'Username: ' + invitation.username,
-        'Initial password: ' + invitation.initialPassword,
-      ].join('\n'));
-      setCopied(true);
-    } catch (cause) {
-      setError(message(cause));
-    }
-  }
-  return <>
-    <header className="page-header"><div><h1>Register user</h1><p>Create an account and prepare its first-login invitation.</p></div></header>
-    <div className="form-layout">
-      <Panel title="New consortium account">
-        <form className="standard-form" onSubmit={create}>
-          {error && <ErrorNotice text={error} />}
-          <label>Display name<input name="displayName" required maxLength={100} /></label>
-          <label>Username<input name="username" required minLength={3} maxLength={40} pattern="[a-zA-Z0-9._\-]+" /></label>
-          <label>Email<input name="email" type="email" required /></label>
-          <div className="field-grid">
-            <label>Role<select name="role"><option value="analyst">Company analyst</option><option value="admin">Administrator</option></select></label>
-            <label>Company sector<select name="sector">{sectors.map((sector) => <option key={sector}>{sector}</option>)}</select></label>
-          </div>
-          <div><button className="primary-button" disabled={busy}><Mail size={16} />{busy ? 'Preparing…' : 'Create invitation'}</button></div>
-        </form>
-      </Panel>
-      <Panel title="Invitation email" description="Mock outbox">
-        {invitation && link ? <div className="standard-form">
-          <dl className="details"><dt>To</dt><dd>{invitation.email}</dd><dt>Username</dt><dd>{invitation.username}</dd><dt>Initial password</dt><dd><code>{invitation.initialPassword}</code></dd></dl>
-          <div className="form-actions"><a className="secondary-button" href={link} target="_blank" rel="noopener noreferrer">Open first login <ArrowRight size={15} /></a>
-            <button className="secondary-button" onClick={() => void copy()}><ClipboardCopy size={15} />{copied ? 'Copied' : 'Copy email'}</button></div>
-          <p className="small-muted">Opening the link signs in within this browser and can replace your current session.</p>
-        </div> : <p className="panel-copy small-muted">Create an account to preview the email. The mock service does not send mail.</p>}
-      </Panel>
-    </div>
   </>;
 }

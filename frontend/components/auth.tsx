@@ -1,5 +1,6 @@
 'use client';
 import { ArrowRight, Building2, LockKeyhole } from 'lucide-react';
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import type { Account, Role } from '../lib/contracts';
 import { message, post } from '../lib/api';
@@ -31,6 +32,7 @@ export function SignInScreen({ invitation, onSignedIn, onDemo }: {
       <label>Username<input name="username" autoComplete="username" required /></label>
       <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
       <button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} /></button>
+      {!invitation && <Link href="/join">Request analyst access</Link>}
       {!invitation && <div className="demo-buttons"><span>Explore with sample data</span>
         <button type="button" className="secondary-button" onClick={() => void onDemo('analyst').catch((cause) => setError(message(cause)))}><Building2 size={16} /> Analyst demo</button>
         <button type="button" className="secondary-button" onClick={() => void onDemo('admin').catch((cause) => setError(message(cause)))}><LogoMark size={16} /> Admin demo</button></div>}

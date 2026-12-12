@@ -103,6 +103,9 @@ export function loadConfig(sourceEnv: NodeJS.ProcessEnv = process.env): BackendC
     Boolean(parsed.ADMIN_BOOTSTRAP_PASSWORD) &&
     Boolean(parsed.ADMIN_BOOTSTRAP_EMAIL);
 
+  const demoAllowed = parsed.NODE_ENV !== 'production' &&
+    [parsed.MIDNIGHT_MODE, parsed.CARDANO_MODE, parsed.AI_ENGINE_MODE].every((mode) => mode === 'mock');
+
   return {
     nodeEnv: parsed.NODE_ENV,
     port: parsed.PORT,
@@ -117,8 +120,8 @@ export function loadConfig(sourceEnv: NodeJS.ProcessEnv = process.env): BackendC
     aiEngineMode: parsed.AI_ENGINE_MODE,
     aiEngineUrl: parsed.AI_ENGINE_URL.replace(/\/$/, ''),
     aiEngineTimeoutMs: parsed.AI_ENGINE_TIMEOUT_MS,
-    enableDemoAuth: parsed.NODE_ENV === 'production' ? false : parsed.ENABLE_DEMO_AUTH,
-    enableDemoProver: parsed.NODE_ENV === 'production' ? false : parsed.ENABLE_DEMO_PROVER,
+    enableDemoAuth: demoAllowed && parsed.ENABLE_DEMO_AUTH,
+    enableDemoProver: demoAllowed && parsed.ENABLE_DEMO_PROVER,
     retryBaseMs: parsed.RETRY_BASE_MS,
     maxCardanoRetries: parsed.MAX_CARDANO_RETRIES,
     rateLimitWindowMs: parsed.RATE_LIMIT_WINDOW_MS,

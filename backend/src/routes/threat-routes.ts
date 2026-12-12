@@ -127,8 +127,12 @@ export function createThreatRouter(deps: {
       res.status(400).json({ error: 'Provide the required indicator fields and a valid proof.' });
       return;
     }
+    const attemptKey = req.get('Idempotency-Key');
+    if (attemptKey !== undefined && !/^[A-Za-z0-9_-]{32,96}$/.test(attemptKey)) {
+      return res.status(400).json({ error: 'Invalid submission attempt key.' });
+    }
     try {
-      const accepted = await orchestrator.submitThreat(parsed.data);
+      const accepted = await orchestrator.submitThreat(parsed.data, attemptKey);
       res.status(202).json(accepted);
     } catch (error: unknown) {
       if (error instanceof OrchestratorHttpError) {

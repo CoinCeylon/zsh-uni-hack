@@ -6,8 +6,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, message, post } from '../lib/api';
 import type { Account, Warning, WorkspaceSummary } from '../lib/contracts';
 import { FirstPassword, SignInScreen } from './auth';
+import { AdminOnboarding } from './onboarding';
 import { Dashboard } from './dashboard';
-import { LogEvent, ProfileForm, RegisterUser, type Tracking } from './forms';
+import { LogEvent, ProfileForm, type Tracking } from './forms';
 import { ActivityView, CampaignDetail, IndicatorsView, ReceiptDetail, SubmissionDetail, SubmissionMonitor, WarningDetail, WarningsView, useResource } from './resources';
 import { Badge, Brand, ErrorNotice, Loading, dateTime } from './ui';
 
@@ -21,7 +22,7 @@ const adminNavigation = [
   { view: 'indicators', title: 'Indicators', icon: Database },
   { view: 'submissions', title: 'Submission monitor', icon: Radio },
   { view: 'activity', title: 'Activity log', icon: Activity },
-  { view: 'register', title: 'Register user', icon: UserRoundPlus },
+  { view: 'users', title: 'Consortium access', icon: UserRoundPlus },
 ];
 const demoOrgs = ['Bank A', 'Telco B', 'Hospital C'] as const;
 type DemoOrg = typeof demoOrgs[number];
@@ -81,14 +82,20 @@ export function Workspace({ signIn = false }: { signIn?: boolean }) {
     const controller = new AbortController();
     async function initialize() {
       try {
-        const invite = new URLSearchParams(window.location.search).get('invite') ?? undefined;
+        const invite = new URLSearchParams(window.location.hash.slice(1)).get('invite')
+          ?? new URLSearchParams(window.location.search).get('invite') ?? undefined;
+        if (invite) history.replaceState(null, '', location.pathname);
         if (invite) setInvitation(invite);
         if (signIn || invite) return;
         try {
           setAccount(await api<Account>('account/me', { signal: controller.signal }));
         } catch (cause) {
           if (!(cause instanceof ApiError) || cause.status !== 401) throw cause;
-          setAccount(await post<Account>('demo', { role: 'analyst' }, { signal: controller.signal }));
+          try {
+            setAccount(await post<Account>('demo', { role: 'analyst' }, { signal: controller.signal }));
+          } catch (demoError) {
+            if (!(demoError instanceof ApiError) || demoError.status !== 404) throw demoError;
+          }
         }
       } catch (cause) {
         if (!controller.signal.aborted) setError(message(cause));
@@ -193,15 +200,15 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
     if (section === 'campaign' && id) return <CampaignDetail id={id} open={open} token={token} />;
     if (section === 'receipt' && id) return <ReceiptDetail id={id} open={open} token={token} />;
     if (section === 'submission' && id) return <SubmissionDetail id={id} token={selectedToken} open={open} admin={admin} />;
-    if (section === 'log') return <LogEvent demoOrg={account.demo ? org : undefined} onAccepted={accepted} />;
+    if (!admin && section === 'log') return <LogEvent demoOrg={account.demo ? org : undefined} onAccepted={accepted} />;
     if (section === 'profile') return <ProfileForm account={account} onSaved={onProfile} />;
-    if (section === 'tracking') return <><header className="page-header"><div><h1>My submissions</h1><p>Anonymous tracking links available in this browser tab.</p></div></header>
+    if (!admin && section === 'tracking') return <><header className="page-header"><div><h1>My submissions</h1><p>Anonymous tracking links available in this browser tab.</p></div></header>
       <section className="panel tracking-list">{tracking.length ? tracking.map((entry) => <button className="table-link" key={entry.id} onClick={() => open('submission/' + entry.id)}><FileClock size={17} /><code>{entry.id}</code><ArrowUpRight size={15} /></button>) :
         <p className="panel-copy">There are no tracked submissions yet. <button className="text-action" onClick={() => open('log')}>Log an event <ArrowUpRight size={15} /></button></p>}</section></>;
     if (admin && section === 'indicators') return <IndicatorsView open={open} />;
     if (admin && section === 'submissions') return <SubmissionMonitor open={open} />;
     if (admin && section === 'activity') return <ActivityView open={open} />;
-    if (admin && section === 'register') return <RegisterUser />;
+    if (admin && (section === 'users' || section === 'register')) return <AdminOnboarding />;
     if (section !== 'dashboard') return <ErrorNotice text="This page is unavailable in your workspace." />;
     return <Overview open={open} admin={admin} />;
   }
@@ -216,10 +223,10 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
       <Brand />
 
       {/* <div className="workspace-switch"><span className="workspace-icon"><LogoMark size={18} /></span><span><strong>Consortium workspace</strong><small>{admin ? 'Administrator' : account.sector}</small></span></div> */}
-      <nav aria-label="Workspace"><div className="nav-label">Workspace</div>{renderNav(navigation)}
+      <nav aria-label="Workspace"><div className="nav-label">Workspace</div>{renderNav(admin ? navigation.filter(({ view }) => view !== 'log' && view !== 'tracking') : navigation)}
         {admin && <><div className="nav-label">Administration</div>{renderNav(adminNavigation)}</>}</nav>
       <div className="sidebar-bottom">
-        {account.demo && <label className="demo-select">Demo organization<select value={org} onChange={(event) => setOrg(event.target.value as DemoOrg)}>{demoOrgs.map((name) => <option key={name}>{name}</option>)}</select></label>}
+        {account.demo && !admin && <label className="demo-select">Demo organization<select value={org} onChange={(event) => setOrg(event.target.value as DemoOrg)}>{demoOrgs.map((name) => <option key={name}>{name}</option>)}</select></label>}
         <div className="sidebar-foot"><CircleHelp size={16} /><span>Mock environment</span><i /></div>
       </div>
     </aside>

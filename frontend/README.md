@@ -6,7 +6,7 @@
 
 Run `npm ci` and `npm run dev` from this directory, then open [localhost:3000](http://localhost:3000). The home page opens a synthetic analyst workspace. Choose **Sign out** to reach the sign-in page and use **Admin demo** to open the administrator workspace.
 
-- Register a sample user from **Register user**. The mock outbox shows the first-login link and generated credentials. Open the invitation in a separate browser profile to preserve the admin session while testing first login.
+- Open **Request analyst access** from sign-in and submit sample organization details. Use **Admin demo → Consortium access** to approve the request, copy the first-login invitation, view users, and revoke analysts. Open the invitation in a separate browser profile to preserve the admin session while testing first login.
 - To exercise the three-company scenario, select **Bank A**, then **Telco B**, and log each context's demo indicator with the same category and Healthcare target sector. Switch to **Hospital C** and watch the warning feed after both submissions publish. The selector changes only local demo input. The mock service delivers warnings according to the session's authorized scope.
 - Run `npm run lint`, `npm run typecheck`, and `npm run build` to validate the frontend. With the server running on port 3000, run `npm test` for the API integration suite. Set `TEST_BASE_URL` to test a different port.
 
@@ -14,7 +14,7 @@ The mock service uses process memory and resets on restart. Use sample data only
 
 ## Implementation and integration boundaries
 
-The [frontend build analysis](frontend_build_analysis.md) governs the implemented flows. Registration is admin-only, invitation recipients change their initial password on first login, and anonymous intake sends the proof package independently of the account session. The Next.js route handler runs the mock APIs on the server. Browser code displays service-projected records, and the mock server owns authorization and simulated proof outcomes. Live integration requires a Midnight client adapter and real service endpoints for proof verification, notification delivery, email, and receipt data.
+The [frontend build analysis](frontend_build_analysis.md) governs the implemented flows. Organizations request analyst access publicly. An administrator approves the request and issues a first-login invitation. The recipient changes the initial password before accessing the workspace. Anonymous intake sends the proof package independently of the account session. The Next.js route handler runs the mock APIs on the server. Browser code displays service-projected records, and the mock server owns authorization and simulated proof outcomes. Set `BACKEND_URL` on the Next.js server to route to the live backend.
 
 The frontend is a Next.js and Tailwind CSS workspace for consortium company analysts and platform administrators. The [root architecture](../README.md) places Cardano anchoring before campaign correlation and early-warning publication.
 
@@ -32,10 +32,9 @@ The frontend is a Next.js and Tailwind CSS workspace for consortium company anal
 
 | Functionality | Requirements |
 | --- | --- |
-| Registration, login, and profile | Create accounts and assign company sectors, prepare first-login invitations, sign in and out, and view or edit personal profile fields. The mock workspace also offers an admin demo session. |
+| Consortium access and profile | Review join requests, approve analyst accounts, issue invitations, view users, and revoke analyst access. Sign in and out and edit permitted profile fields. |
 | Consortium activity | Provide a searchable activity view across the consortium. Include account registration, sign-ins and sign-outs, profile changes, administrator actions, submission lifecycle transitions, proof outcomes, correlation updates, anchoring and retries, and warning publication. Show timestamps, outcomes, and safe record references. Keep account audit records and anonymous intelligence activity unlinkable in the admin interface. |
-| SOC dashboard and live warnings (P0-1) | View warnings across all sectors, use the same filters and details as company analysts, and follow warnings into their campaigns and receipts. |
-| Submit sanitized indicators (P0-2) | Use the same submission form and disclosure preview as company analysts. An administrator who submits an event must present a valid Midnight membership proof. |
+| SOC dashboard and live warnings (P0-1) | View warnings across all sectors, use the warning filters and details, and follow warnings into their campaigns and receipts. |
 | Monitor submissions (P0-3) | Inspect processing stages across all submissions, including rejected, stalled, and retrying records, without revealing the submitting companies. |
 | Search the indicator feed (P0-4) | Look up indicators by sanitized value or hash and filter by type, category, sector, date, and confidence. Inspect corroboration counts and pivot to associated campaigns. |
 | Investigate campaigns (P0-5) | Use the graph, table, and evidence explanations across consortium campaigns. |
@@ -58,7 +57,10 @@ The frontend is a Next.js and Tailwind CSS workspace for consortium company anal
 
 | Endpoint | Frontend contract |
 | --- | --- |
-| `POST /api/auth/register` | Create an account through the admin registration flow. The mock API returns a first-login invitation preview. |
+| `POST /api/join-requests` | Request analyst access without signing in. |
+| `GET /api/admin/join-requests`, `POST /api/admin/join-requests/:id/approve` | List pending requests and approve an analyst invitation. |
+| `GET /api/admin/users`, `POST /api/admin/users/:username/revoke` | Inspect users and revoke analyst sessions and membership. |
+| `POST /api/account/midnight-enrollment`, `GET /api/midnight/membership` | Register the device's public commitment using an active analyst session, then sync the public membership snapshot independently. |
 | `POST /api/auth/login`, `POST /api/auth/logout` | Start or end a session for either role. |
 | `GET /api/account/me`, `PATCH /api/account/me` | Read the current profile, role, and applicable membership status. Update editable profile fields. |
 | First-login password change | Complete the required credential rotation before accessing the workspace. The mock route is `POST /api/auth/change-password`. |
@@ -69,10 +71,24 @@ The frontend is a Next.js and Tailwind CSS workspace for consortium company anal
 
 ## Key design decisions
 
-- **Separate account access from submission eligibility.** The backend authorizes all REST and WebSocket requests. Midnight proof verification against the active membership root controls submission eligibility for both roles. The company profile and its sector help personalize the dashboard.
+- **Separate account access from submission eligibility.** The backend authorizes all REST and WebSocket requests. An approved analyst enrolls one device for anonymous submissions. Administrators monitor submissions across the consortium. The company profile and its sector help personalize the dashboard.
 - **Give admins operational visibility while preserving contributor anonymity.** Admins can inspect each submission's lifecycle and outcomes. Shared and admin intelligence views omit contributor identity, raw proof artifacts, and pre-sanitization data. Keep tracking credentials out of URLs and audit records, and keep account audit records free of links to anonymous submissions.
 - **Use the backend state machine as the source of truth.** The mock reports `RECEIVED → VALIDATED → PRIVACY_VERIFIED → ANCHORED → CORRELATED → PUBLISHED`, with a separate `REJECTED` presentation state. Live failure and retry fields remain part of the API integration.
-- **Explain verification at the correct layer.** CyberShield's backend verifies Midnight membership proofs. The Cardano Preprod transaction records a privacy-safe commitment submitted by the consortium relayer. The UI exposes the backend verification result and a separately inspectable transaction receipt.
+- **Explain verification at the correct layer.** The backend checks the submitted proof package against the active membership root. The Cardano Preprod transaction records a privacy-safe commitment submitted by the consortium relayer. The UI exposes the backend verification result and a separately inspectable transaction receipt.
 - **Show evidence alongside confidence.** Distinguish warning severity from campaign confidence. Show the evidence-backed confidence state and label an experimental GNN score separately when present.
 - **Keep the three-organization demo.** Use isolated demo identities for a bank, telco, and hospital. The bank and telco submit related indicators, and the hospital receives a warning with evidence, mitigations, and transaction links while contributor identities stay private.
 - **Use the shared schemas at the integration boundary.** Derive frontend payloads from the [shared schemas](../schemas/README.md) for indicators, submissions, campaigns, warnings, and receipts. Return only role-appropriate fields to the browser, particularly for submission status and receipts.
+
+### Live Midnight submissions from a member device
+
+1. Configure the live backend with `MIDNIGHT_MODE=live`, `ENABLE_DEMO_AUTH=false`, and `ENABLE_DEMO_PROVER=false`. Set the frontend server's `BACKEND_URL` to that backend. For invitation email, set `CYBERSHIELD_PUBLIC_URL` to the HTTPS frontend URL and `INVITATION_MAIL_FROM` to the relay sender. The backend calls `/usr/sbin/sendmail`. If mail is unavailable, **Consortium access** displays an invitation the admin can deliver.
+2. On the analyst's device, build the matching Midnight SDK and run Midnight Proof Server 9.0.2 on loopback port 6300. Install backend dependencies. For development on the same machine, the root `./scripts/start_dev.sh` starts the helper when Midnight is in live mode. To start it separately, run the following from the repository root on the device where the browser runs.
+
+   ```bash
+   npm run member-prover --prefix backend
+   ```
+
+3. The analyst completes first login and selects **Log event → Set up this device**. The helper generates a random 32-byte secret and stores it under the current OS user's `~/.local/share/cybershield/member-secret` with file mode `0600`. The enrollment request sends only the public commitment. The helper accepts `http://localhost:3000` and `http://127.0.0.1:3000` by default. For a frontend hosted elsewhere, set `MEMBER_PROVER_ORIGIN` to its exact origin, including its port where applicable. Grant local network access if the browser prompts for it.
+4. Each live submission fetches the ordered public leaves and active root, then generates the proof on the device. Public membership fetches and anonymous intake omit account credentials. When delivery is uncertain, **Retry original submission** reuses the same payload and key while the Log event view stays open.
+
+The current membership tree has 16 leaves. The backend stores the active root in SQLite. The live SDK checks proof format, public inputs, and the active root. Independent cryptographic proof verification and on-chain membership updates are still required for production. See [API contracts](ApiEndPoints.md) for payloads and status codes.

@@ -131,3 +131,5 @@ wallets/.*-cache.json
 ai-engine/data/tranco_top1m.csv
 ai-engine/data/phishing_domains_active.txt
 ai-engine/data/*.zip
+
+/member-prover.env

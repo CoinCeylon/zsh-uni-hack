@@ -68,9 +68,13 @@ export class AccountRepository {
     return row.count;
   }
 
+  usernameExists(username: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM accounts WHERE username = ?').get(username.toLowerCase()));
+  }
+
   findByUsername(username: string): AccountRecord | undefined {
     const row = this.db
-      .prepare('SELECT * FROM accounts WHERE username = ?')
+      .prepare('SELECT * FROM accounts WHERE username = ? AND NOT EXISTS (SELECT 1 FROM revoked_accounts WHERE revoked_accounts.username = accounts.username)')
       .get(username.toLowerCase()) as AccountRow | undefined;
     return row ? mapAccountRow(row) : undefined;
   }
@@ -359,6 +363,14 @@ function mapWarningRow(row: WarningRow): StoredWarning {
 export class IntelligenceRepository {
   constructor(private readonly db: DatabaseSync) {}
 
+  getMidnightContractAddress(): string | undefined {
+    return this.db.prepare('SELECT address FROM midnight_contract_address WHERE id = 1').get()?.address as string | undefined;
+  }
+
+  saveMidnightContractAddress(address: string): void {
+    this.db.prepare('INSERT OR IGNORE INTO midnight_contract_address (id, address) VALUES (1, ?)').run(address);
+  }
+
   getMidnightState(): MidnightPersistedState | undefined {
     const row = this.db
       .prepare('SELECT merkle_root, active_epoch, member_leaves_json, updated_at FROM midnight_state WHERE id = 1')
@@ -439,7 +451,7 @@ export class IntelligenceRepository {
   }
 
   upsertIoc(ioc: Readonly<IocRecord>, replayPayload: Readonly<AiReplayPayload>): IocRecord {
-    return runImmediateTransaction(this.db, () => {
+    const upsert = () => {
       const existing = this.findIoc(ioc.iocHash);
       const nextCount = existing
         ? Math.max(existing.corroborationCount, ioc.corroborationCount)
@@ -483,7 +495,8 @@ export class IntelligenceRepository {
           JSON.stringify(replayPayload)
         );
       return this.findIoc(ioc.iocHash)!;
-    });
+    };
+    return this.db.isTransaction ? upsert() : runImmediateTransaction(this.db, upsert);
   }
 
   incrementIocCorroboration(iocHash: string): void {
@@ -528,6 +541,19 @@ export class IntelligenceRepository {
         submission.submittedAt,
         submission.updatedAt
       );
+  }
+
+  findSubmissionAttempt(tokenHash: string) {
+    return this.db.prepare('SELECT request_hash, submission_id FROM submission_attempts WHERE token_hash = ?')
+      .get(tokenHash) as { request_hash: string; submission_id: string } | undefined;
+  }
+
+  rememberSubmissionAttempt(tokenHash: string, requestHash: string, submissionId: string) {
+    this.db.prepare('INSERT INTO submission_attempts VALUES (?, ?, ?)').run(tokenHash, requestHash, submissionId);
+  }
+
+  transaction<T>(operation: () => T): T {
+    return runImmediateTransaction(this.db, operation);
   }
 
   findSubmissionById(submissionId: string): StoredSubmission | undefined {

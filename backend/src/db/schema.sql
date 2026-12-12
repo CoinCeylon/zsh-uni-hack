@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS midnight_state (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS midnight_contract_address (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  address TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS nullifiers (
   zk_nullifier TEXT PRIMARY KEY,
   ioc_hash TEXT NOT NULL,
@@ -162,3 +167,27 @@ CREATE TABLE IF NOT EXISTS warnings (
 
 CREATE INDEX IF NOT EXISTS idx_warnings_issued_at ON warnings(issued_at DESC);
 CREATE INDEX IF NOT EXISTS idx_warnings_campaign ON warnings(campaign_id);
+
+CREATE TABLE IF NOT EXISTS organization_join_requests (
+  id TEXT PRIMARY KEY,
+  organization TEXT NOT NULL,
+  username TEXT NOT NULL UNIQUE,
+  display_name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  sector TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  approved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS revoked_accounts (
+  username TEXT PRIMARY KEY REFERENCES accounts(username),
+  revoked_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS account_member_enrollments (
+  username TEXT PRIMARY KEY REFERENCES accounts(username),
+  commitment TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS submission_attempts (
+  token_hash TEXT PRIMARY KEY,
+  request_hash TEXT NOT NULL,
+  submission_id TEXT NOT NULL REFERENCES submissions(submission_id)
+);

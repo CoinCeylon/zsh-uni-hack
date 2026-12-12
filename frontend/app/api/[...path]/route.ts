@@ -13,10 +13,13 @@ async function proxyToBackend(request: Request, backendBase: string): Promise<Re
     'authorization',
     'content-type',
     'cookie',
+    'idempotency-key',
     'origin',
     'sec-fetch-site',
   ];
+  const anonymousIntake = ['/api/threats/submit', '/api/midnight/membership'].includes(url.pathname);
   for (const name of forwardHeaders) {
+    if (anonymousIntake && (name === 'cookie' || name === 'authorization')) continue;
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -59,7 +62,11 @@ async function proxyToBackend(request: Request, backendBase: string): Promise<Re
 async function routeHandler(request: Request): Promise<Response> {
   const backendUrl = process.env.BACKEND_URL?.trim();
   if (backendUrl) {
-    return proxyToBackend(request, backendUrl);
+    try {
+      return await proxyToBackend(request, backendUrl);
+    } catch {
+      return Response.json({ error: 'CyberShield backend is temporarily unavailable.' }, { status: 502 });
+    }
   }
   return handleMockRequest(request);
 }

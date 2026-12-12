@@ -104,3 +104,29 @@ test('campaign detail supplies scoped proof and transaction evidence', async () 
   assert.equal(unrelated.zkVerified, undefined);
   assert.equal(unrelated.transactions, undefined);
 });
+
+test('the consortium access workflow approves analysts and revokes their sessions', async () => {
+  const username = 'join-' + crypto.randomUUID().slice(0, 8);
+  const applicant = { organization: 'Example Hospital', username, displayName: 'Example Analyst', email: username + '@example.test', sector: 'Healthcare' };
+  assert.equal((await request('join-requests', { body: { ...applicant, role: 'admin' } })).status, 400);
+  const response = await request('join-requests', { body: applicant });
+  assert.equal(response.status, 202);
+  const { id } = await response.json();
+
+  const analyst = await demo('analyst');
+  const admin = await demo('admin');
+  const approval = 'admin/join-requests/' + id + '/approve';
+  assert.equal((await request(approval, { cookie: analyst, body: {} })).status, 403);
+  const requests = await (await request('admin/join-requests', { cookie: admin })).json();
+  assert.ok(requests.some((item) => item.id === id));
+  const approved = await request(approval, { cookie: admin, body: {} });
+  assert.equal(approved.status, 201);
+  const { invitation, initialPassword } = await approved.json();
+  const signedIn = await request('auth/login', { body: { username, invitation, password: initialPassword } });
+  assert.equal(signedIn.status, 200);
+  const session = signedIn.headers.get('set-cookie').split(';')[0];
+  const users = await (await request('admin/users', { cookie: admin })).json();
+  assert.equal(users.find((user) => user.username === username)?.role, 'analyst');
+  assert.equal((await request('admin/users/' + username + '/revoke', { cookie: admin, body: {} })).status, 200);
+  assert.equal((await request('account/me', { cookie: session })).status, 401);
+});

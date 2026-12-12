@@ -90,7 +90,8 @@ export class AuthService {
       this.accounts.deleteSession(idHash);
       return undefined;
     }
-    return this.accounts.findByUsername(session.username);
+    const user = this.accounts.findByUsername(session.username);
+    return user?.demo && !this.config.enableDemoAuth ? undefined : user;
   }
 
   startSession(
@@ -178,11 +179,10 @@ export class AuthService {
     readonly username: string;
     readonly displayName: string;
     readonly email: string;
-    readonly role: Role;
+    readonly role: 'analyst';
     readonly sector: DisplaySector;
   }): InvitationPreviewDto {
-    const existing = this.accounts.findByUsername(input.username);
-    if (existing) {
+    if (this.accounts.usernameExists(input.username)) {
       throw new AuthError('That username is already registered.', 409);
     }
 
