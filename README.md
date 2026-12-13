@@ -114,6 +114,28 @@ mode, demo accounts and simulated blockchain receipts are available.
    wizard and complete the Docker check. For a separate analyst workstation,
    build an installer for its OS with the [Companion packaging guide](desktop/README.md).
 
+---
+
+## Organization / Analyst Setup & Run (Clean Start)
+
+1. **Install & build all modules:**
+   ```bash
+   ./scripts/install_all.sh
+   ```
+2. **Start the local Member Prover (`127.0.0.1:6301`):**
+   ```bash
+   cd backend && npx tsx scripts/member-prover.ts
+   ```
+   *(If `MIDNIGHT_MODE=live`, also ensure the Midnight Proof Server is running on `6300` or `MIDNIGHT_PROOF_SERVER_URL`.)*
+3. **Start the web stack (`Frontend :3000`, `Backend :4000`, `AI Engine :8000`):**
+   ```bash
+   ./scripts/start_dev.sh
+   ```
+4. **Use the Website (`http://localhost:3000`):**
+   - Sign in with your organization account (or `ADMIN_BOOTSTRAP_*` from `.env`).
+   - On first use, click **Set up this device** to enroll your device's Midnight credential.
+   - Submit an indicator using a valid `domain` (e.g., `example.com`) or full `url` with scheme (e.g., `https://www.example.com/`).
+
    ```bash
    npm ci --prefix desktop
    npm run build --prefix desktop
