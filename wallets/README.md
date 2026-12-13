@@ -1,6 +1,6 @@
 # Wallets & Testnet Credentials (`/wallets`)
 
-Store local **Cardano Preprod** and **Midnight Testnet** wallet keyfiles here during development.
+Store local **Cardano Preprod** and **Midnight Preview** wallet keyfiles here during development.
 
 > **Security Note:** Never commit private keys, mnemonics, `.skey`/`.seed` files, or `.env` to Git. Keep them local only.
 
@@ -23,18 +23,18 @@ Store local **Cardano Preprod** and **Midnight Testnet** wallet keyfiles here du
    CARDANO_WALLET_MNEMONIC="word1 word2 ... word24"
    ```
 
-### 2. Midnight Testnet Wallet & Proof Server (**Person 1** & **Person 4**)
-1. **Create a Midnight Testnet Wallet:**
-   - Set up the **Midnight Lace Wallet** (or Midnight SDK wallet) on **Testnet** and copy your wallet seed.
-2. **Fund with Free `tDUST`:**
-   - Claim test `tDUST` from the Midnight Testnet Faucet so your wallet can pay for ZK proof transactions.
-3. **Run Local Proof Server:**
-   ```bash
-   docker run -p 6300:6300 midnightnetwork/proof-server:latest
-   ```
-4. **Add to root `.env`:**
-   ```env
-   MIDNIGHT_NETWORK=testnet
-   MIDNIGHT_PROOF_SERVER_URL=http://localhost:6300
-   MIDNIGHT_WALLET_SEED=your_midnight_seed_here
-   ```
+### 2. Midnight Preview wallet and proof server
+
+1. Create a dedicated **Preview** wallet with a mnemonic you can supply to the
+   backend. Claim tNIGHT from the [official Preview
+   faucet](https://midnight-tmnight-preview.nethermind.dev/) and register the
+   wallet for DUST generation. The relayer needs spendable DUST for contract
+   deployment, membership updates, and sponsored report transactions.
+   [Midnight wallet funding guide](https://docs.midnight.network/guides/acquire-tokens)
+2. Start the backend's Midnight proof server on loopback port `6302`. Companion
+   uses its own Docker container on `6300` on the analyst workstation.
+3. Set `MIDNIGHT_NETWORK=preview`, `MIDNIGHT_WALLET_SEED`, and
+   `MIDNIGHT_PROOF_SERVER_URL=http://127.0.0.1:6302` in the root `.env`.
+   Follow the [live setup](../README.md#run-the-full-live-testnet-flow) to
+   generate the private admin and state credentials, deploy the contract,
+   and fill in the address returned by deployment.

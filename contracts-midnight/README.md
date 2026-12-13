@@ -8,15 +8,16 @@
 ## 1. Architecture & Components
 
 - **Compact ZK Contract ([`src/cybershield.compact`](src/cybershield.compact)):**
-  - **Public Ledger State:** `admin`, `membersRoot` (depth-4 consortium Merkle root), `activeEpoch`, `usedNullifiers`.
+  - **Public Ledger State:** `admin`, `membersRoot` (depth-4 consortium Merkle root), `activeEpoch`, `usedNullifiers`, and `reportBindings`.
   - **Private Witnesses:** `localAdminSecret`, `localMemberSecret`, `localMerkleSiblings`, `localMerkleDirections`.
   - **Circuits:**
     - `updateMembersRoot(newRoot)` — admin-gated membership root update (add/revoke organizations) + `activeEpoch` increment.
-    - `submitThreatProof(canonicalIocHash, categoryCode)` — verifies depth-4 Merkle membership against `membersRoot` and computes domain-separated `zkNullifier = persistentHash(["CYBERSHIELD_SUBMISSION_V1", secret, canonicalIocHash])`.
+    - `submitReport(canonicalIocHash, reportCommitment)` proves membership, consumes the nullifier, and records the binding used by the backend.
+    - `submitThreatProof(canonicalIocHash, categoryCode)` supports the legacy SDK compatibility tests.
 - **TypeScript SDK ([`sdk/index.ts`](sdk/index.ts)):**
   - [`sdk/merkle.ts`](sdk/merkle.ts): `ConsortiumMerkleTree` (16-member depth-4 tree) using `@midnight-ntwrk/compact-runtime` `persistentHash` (1:1 match with Compact).
   - [`sdk/zkConfigProvider.ts`](sdk/zkConfigProvider.ts): `FileSystemZkConfigProvider` loading compiled `.bzkir`, `.prover`, and `.verifier` artifacts.
-  - [`sdk/client.ts`](sdk/client.ts): `CyberShieldMidnightClient` generating real SNARK proofs via `http://localhost:6300`, validating Ledger-v9 `Proof.deserialize`, `transcriptDigest`, `membersRoot`, and `zkNullifier`, and formatting [`../schemas/submission.schema.json`](../schemas/submission.schema.json) records.
+  - [`sdk/preview.ts`](sdk/preview.ts) builds and proves Preview calls. [`sdk/preview-relay.ts`](sdk/preview-relay.ts) sponsors them and checks the confirmed contract state.
 - **Midnight Preview Deployment ([`scripts/deploy.ts`](scripts/deploy.ts)):**
   - Deploys `cybershield.compact` to **Midnight Preview** using `WalletFacade` + `deployContract` and caches synced wallet state in `wallets/.midnight-preview-cache.json` (gitignored).
 
@@ -31,7 +32,7 @@
 2. **Midnight Proof Server (`9.0.2`):**
    ```bash
    docker pull midnightntwrk/proof-server:9.0.2
-   docker run -d --name midnight-proof-server --network host midnightntwrk/proof-server:9.0.2
+   docker run -d --rm --name midnight-proof-server -p 127.0.0.1:6300:6300 midnightntwrk/proof-server:9.0.2
    curl -s http://localhost:6300/health
    ```
 3. **Install Dependencies, Compile & Build:**
@@ -46,7 +47,7 @@
 ## 3. Running Tests
 
 ```bash
-# Run all 11 live Proof Server tests
+# Run SDK and contract tests with the local proof server
 npm test --prefix contracts-midnight
 
 # Run with coverage report
@@ -55,7 +56,7 @@ npm run test:coverage --prefix contracts-midnight
 
 Covers:
 - P0: 3-organization proof generation & verification (Bank, Telco, Hospital)
-- P0: Unregistered outsider rejection & forged SNARK rejection (`Proof.deserialize`)
+- P0: Unregistered outsider and malformed legacy proof envelope rejection
 - P0: Duplicate submission rejection via `zkNullifier`
 - P0: Multi-organization corroboration on the same canonical IOC
 - P1: Live member revocation (`membersRoot` update + `activeEpoch` increment)
@@ -87,7 +88,7 @@ fresh contract. Keep the backend proof server available for membership updates a
 sponsor wallet operations. Run one sponsor backend per wallet and contract. Rebuild
 and distribute Companion against the revised artifacts before enrolling an analyst.
 
-For the live acceptance test, run the proof server, then run this command from
+The standalone live acceptance test uses port `6300` for its local proof server. Reserve that port for the test run, then run this command from
 `backend/`. Use a dedicated test deployment and test database. By default the test
 uses Cardano's synthetic adapter. To settle the report on Preprod too, set
 `TEST_PREVIEW_CARDANO=1` with the existing Preprod wallet configuration. To include
