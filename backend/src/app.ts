@@ -8,6 +8,7 @@ import { logger } from './config/logger.js';
 import { SqliteAnchorStore } from './db/anchor-store.js';
 import { openDatabase } from './db/database.js';
 import { AccountRepository, IntelligenceRepository } from './db/repositories.js';
+import { createOnboardingRouter } from './routes/onboarding-routes.js';
 import { createAuthRouter } from './routes/auth-routes.js';
 import {
   attachAuthContext,
@@ -73,12 +74,18 @@ export async function createBackendApp(
   app.use(securityHeaders);
   app.use(sameOriginGuard(config));
   app.use(express.json({ limit: '256kb' }));
-  app.use(attachAuthContext(authService));
+  const attachAuth = attachAuthContext(authService);
+  app.use((req, res, next) => {
+    if (req.path === '/api/threats/submit' || req.path === '/api/midnight/membership') return next();
+    return attachAuth(req, res, next);
+  });
 
+  app.use('/api/join-requests', createAuthRateLimiter(config));
   app.use('/api/auth', createAuthRateLimiter(config));
   app.use('/api/demo', createAuthRateLimiter(config));
   app.use('/api/threats/submit', createSubmitRateLimiter(config));
 
+  app.use('/api', createOnboardingRouter(db, authService, intelligence, midnight));
   app.use('/api', createAuthRouter(authService, config.enableDemoAuth));
   app.use(
     '/api',

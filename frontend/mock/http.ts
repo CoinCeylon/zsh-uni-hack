@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   account, authenticate, changePassword, createDemo, credentials, currentUser, endSession,
-  newPassword, profile, registerUser, registration, startSession, updateProfile,
+  managedUsers, newPassword, profile, registerUser, registration, revokeAnalyst, startSession, updateProfile,
 } from './accounts';
 import {
   activity, addAccountActivity, campaign, indicators, intake, receipt, status, submissions,
@@ -14,6 +14,9 @@ function json(data: unknown, status = 200, cookie?: string) {
   return Response.json(data, { status, headers });
 }
 const error = (message: string, status: number) => json({ error: message }, status);
+const joinRequest = registration.omit({ role: true }).extend({ organization: z.string().trim().min(2).max(120) }).strict();
+const pending = new Map<string, z.infer<typeof joinRequest>>();
+const attempts = new Map<string, { signature: string; result: NonNullable<ReturnType<typeof submitIndicator>> }>();
 
 async function body<T>(request: Request, schema: z.ZodType<T>) {
   try {
@@ -54,6 +57,9 @@ async function accountRoute(path: string, request: Request) {
     return json(account(updated), 200, startSession(request, updated));
   }
   if (user.firstLogin) return error('Change your initial password to continue.', 403);
+  if (path === 'GET /account/midnight-enrollment') {
+    return user.role === 'analyst' ? json({ status: 'unavailable' }) : error('Analyst access required.', 403);
+  }
   if (path === 'PATCH /account/me') {
     const data = await body(request, profile);
     if (!data.success) return error('Enter a valid name and email address.', 400);
@@ -84,6 +90,37 @@ export async function handleMockRequest(request: Request) {
     (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') ||
     (origin && origin !== 'http://' + host && origin !== 'https://' + host)
   )) return error('Invalid request origin.', 403);
+  if (path === 'POST /join-requests') {
+    const input = await body(request, joinRequest);
+    if (!input.success) return error('Enter valid organization and analyst details.', 400);
+    if ([...pending.values(), ...managedUsers()].some((item) => item.username === input.data.username)) {
+      return error('This username already has an account or request.', 409);
+    }
+    const id = crypto.randomUUID();
+    pending.set(id, input.data);
+    return json({ id, status: 'pending' }, 202);
+  }
+
+  const isAccessRoute = parts[0] === 'admin' && ['join-requests', 'users'].includes(parts[1]);
+  if (isAccessRoute) {
+    const user = currentUser(request);
+    if (!user) return error('Sign in to continue.', 401);
+    if (user.role !== 'admin' || user.firstLogin) return error('Administrator access required.', 403);
+    if (path === 'GET /admin/join-requests') return json([...pending].map(([id, item]) => ({ id, ...item })));
+    if (path === 'GET /admin/users') return json(managedUsers());
+    if (request.method === 'POST' && parts[1] === 'join-requests' && parts[3] === 'approve') {
+      const item = pending.get(parts[2]);
+      if (!item) return error('Pending request unavailable.', 404);
+      const invitation = registerUser({ ...item, role: 'analyst' });
+      if (!invitation) return error('That username is already registered.', 409);
+      pending.delete(parts[2]);
+      return json({ ...invitation, delivery: 'manual' }, 201);
+    }
+    if (request.method === 'POST' && parts[1] === 'users' && parts[3] === 'revoke') {
+      return revokeAnalyst(decodeURIComponent(parts[2])) ? json({ revoked: true }) : error('Analyst unavailable.', 404);
+    }
+  }
+
   if (['auth', 'account', 'demo'].includes(parts[0]) || path === 'POST /admin/invitations') {
     return accountRoute(path, request);
   }
@@ -91,7 +128,13 @@ export async function handleMockRequest(request: Request) {
   if (path === 'POST /threats/submit') {
     const data = await body(request, intake);
     if (!data.success) return error('Provide the required indicator fields and a demo proof.', 400);
+    const key = request.headers.get('idempotency-key');
+    if (key && !/^[A-Za-z0-9_-]{32,96}$/.test(key)) return error('Invalid submission attempt key.', 400);
+    const signature = JSON.stringify(data.data);
+    const previous = key ? attempts.get(key) : undefined;
+    if (previous) return previous.signature === signature ? json(previous.result, 202) : error('Submission attempt key conflict.', 409);
     const accepted = submitIndicator(data.data);
+    if (key && accepted) attempts.set(key, { signature, result: accepted });
     return accepted ? json(accepted, 202) : error('This demo proof was already used.', 409);
   }
 

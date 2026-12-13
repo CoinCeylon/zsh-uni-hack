@@ -180,3 +180,40 @@ test('CSRF origin checks reject cross-origin writes and accept same-origin write
   });
   assert.equal(same.status, 200);
 });
+
+test('join requests stay pending until approved and revoking an analyst blocks sign-in', async () => {
+  const applicant = { organization: 'Example Hospital', username: 'join.hospital', displayName: 'Test Analyst', email: 'join@example.test', sector: 'Healthcare' };
+  const pending = await apiFetch('join-requests', { body: applicant });
+  assert.equal(pending.status, 202);
+  const { id } = await pending.json();
+  assert.equal((await apiFetch('admin/users')).status, 401);
+
+  const admin = await apiFetch('auth/login', { body: { username: 'rootadmin', password: 'Bootstrap-Admin-Password-123!' } });
+  const cookie = admin.headers.get('set-cookie')!.split(';')[0]!;
+  assert.equal((await apiFetch('auth/register', { cookie, body: {...applicant, organization: undefined, role: 'admin'} })).status, 400);
+  const approved = await apiFetch(`admin/join-requests/${id}/approve`, { cookie, body: {} });
+  assert.equal(approved.status, 201);
+  const { invitation, initialPassword } = await approved.json();
+  const login = await apiFetch('auth/login', {body: { username: applicant.username, invitation, password: initialPassword }});
+  assert.equal(login.status, 200);
+  const analystCookie = login.headers.get('set-cookie')!.split(';')[0]!;
+  assert.equal((await apiFetch('admin/users', {cookie})).status, 200);
+  assert.equal((await apiFetch('admin/users/join.hospital/revoke', {cookie,body:{}})).status, 200);
+  assert.equal((await apiFetch('account/me', {cookie: analystCookie})).status, 401);
+});
+
+test('anonymous retries recover the original intake and reject key reuse for a changed event', async () => {
+  const key = crypto.randomUUID();
+  const body = {
+    type: 'domain', value: 'retry[.]example', category: 'phishing',
+    detectedAt: new Date().toISOString(), proof: 'mock:' + crypto.randomUUID(),
+  };
+  const headers = { 'Idempotency-Key': key };
+  const first = await apiFetch('threats/submit', { body, headers });
+  assert.equal(first.status, 202);
+  const retry = await apiFetch('threats/submit', { body, headers });
+  assert.equal(retry.status, 202);
+  assert.deepEqual(await retry.json(), await first.json());
+  const conflict = await apiFetch('threats/submit', { body: { ...body, value: 'changed[.]example' }, headers });
+  assert.equal(conflict.status, 409);
+});

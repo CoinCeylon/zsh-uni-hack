@@ -14,7 +14,7 @@ export const registrationSchema = z
       .transform((value) => value.toLowerCase()),
     displayName: z.string().trim().min(1).max(100),
     email: z.string().trim().email().max(200),
-    role: z.enum(['admin', 'analyst']),
+    role: z.literal('analyst'),
     sector: z.enum(DISPLAY_SECTORS),
   })
   .strict();

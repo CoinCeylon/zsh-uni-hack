@@ -6,8 +6,8 @@ export const label = (value: string) => value.replaceAll('_', ' ').replace(/^./,
 export const dateTime = (value: string) =>
   new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(new Date(value)) + ' UTC';
 
-export function LogoMark({ size, className }: { size: number; className?: string }) {
-  return <Image src="/cybersecurity-logo.svg" width={size} height={size} alt="" className={className} unoptimized />;
+export function LogoMark({ size, className, dark = false }: { size: number; className?: string; dark?: boolean }) {
+  return <Image src={dark ? '/cybersecurity-logo-dark.svg' : '/cybersecurity-logo.svg'} width={size} height={size} alt="" className={className} unoptimized />;
 }
 
 export function Brand() {
@@ -31,6 +31,12 @@ export function Panel({ title, description, action, children }: { title: string;
     {children}
   </section>;
 }
+export function Filter({ name, value, options, onChange, allLabel = 'All ' + name.toLowerCase() }: { name: string; allLabel?: string; value: string; options: readonly string[]; onChange: (value: string) => void }) {
+  return <select className="filter" aria-label={name} value={value} onChange={(event) => onChange(event.target.value)}>
+    <option value="">{allLabel}</option>{options.map((option) => <option key={option} value={option}>{label(option)}</option>)}
+  </select>;
+}
+
 export function TextAction({ children, onClick, down }: { children: ReactNode; onClick: () => void; down?: boolean }) {
   const Icon = down ? ArrowDownRight : ArrowUpRight;
   return <button type="button" className="text-action" onClick={onClick}>{children}<Icon size={15} /></button>;

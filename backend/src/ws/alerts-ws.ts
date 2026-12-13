@@ -6,6 +6,7 @@ import type { DisplaySector, Role, WarningDto } from '../types/domain.js';
 
 interface AuthorizedClient {
   readonly socket: WebSocket;
+  readonly isAuthorized: () => boolean;
   readonly role: Role;
   readonly sector: DisplaySector;
 }
@@ -49,6 +50,7 @@ export class AlertsBroadcaster {
       this.wss.handleUpgrade(request, socket, head, (ws) => {
         const client: AuthorizedClient = {
           socket: ws,
+          isAuthorized: () => Boolean(authService.getUserFromSessionToken(token)),
           role: user.role,
           sector: user.sector,
         };
@@ -67,6 +69,10 @@ export class AlertsBroadcaster {
     const payload = JSON.stringify({ type: 'warning', warning });
     for (const client of this.clients) {
       if (client.socket.readyState !== WebSocket.OPEN) {
+        continue;
+      }
+      if (!client.isAuthorized()) {
+        client.socket.close(1008);
         continue;
       }
       const allowed =

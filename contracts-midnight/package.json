@@ -13,7 +13,7 @@
   },
   "scripts": {
     "compile": "compact compile src/cybershield.compact managed/cybershield",
-    "build": "tsc && mkdir -p dist/managed/cybershield && cp -r managed/cybershield/contract dist/managed/cybershield/contract",
+    "build": "tsc && mkdir -p dist/managed/cybershield/contract && cp -r managed/cybershield/contract/. dist/managed/cybershield/contract/",
     "deploy": "node dist/scripts/deploy.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

@@ -281,7 +281,13 @@ describe('CyberShield Midnight Privacy Layer', () => {
     expect(isUp).toBe(true);
 
     const iocHash = hashCanonicalIoc('live-proof-server-check.com');
-    const proof = await strictClient.generateThreatProof({
+    const memberProver = await CyberShieldMidnightClient.create({
+      adminSecretHex: '00'.repeat(32),
+      initialMemberLeavesHex: [ORG_A_SECRET, ORG_B_SECRET, ORG_C_SECRET].map(computeMemberLeafHex),
+      contractAddress: strictClient.getContractAddress(),
+      proofServerUrl: process.env.MIDNIGHT_PROOF_SERVER_URL ?? 'http://localhost:6300',
+    });
+    const proof = await memberProver.generateThreatProof({
       memberSecretHex: ORG_A_SECRET,
       canonicalIocHash: iocHash,
       categoryCode: 1,

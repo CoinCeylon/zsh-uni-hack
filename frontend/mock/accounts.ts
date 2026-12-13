@@ -2,7 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { sectors, type Account, type Role } from '../lib/contracts';
 
-type User = Account & { passwordHash?: string; salt?: string; invitation?: string; invitationExpires?: number };
+type User = Account & { revokedAt?: string; passwordHash?: string; salt?: string; invitation?: string; invitationExpires?: number };
 type Session = { username: string; expires: number };
 const state = globalThis as typeof globalThis & { shieldAuth?: { users: Map<string, User>; sessions: Map<string, Session> } };
 const { users, sessions } = state.shieldAuth ??= { users: new Map(), sessions: new Map() };
@@ -13,7 +13,7 @@ export const registration = z.object({
   username: z.string().trim().regex(/^[a-zA-Z0-9._-]{3,40}$/).transform((value) => value.toLowerCase()),
   displayName: z.string().trim().min(1).max(100),
   email: z.email().max(200),
-  role: z.enum(['admin', 'analyst']),
+  role: z.literal('analyst'),
   sector: z.enum(sectors),
 }).strict();
 
@@ -44,7 +44,8 @@ export function currentUser(request: Request) {
     sessions.delete(id);
     return undefined;
   }
-  return users.get(session.username);
+  const user = users.get(session.username);
+  return user?.revokedAt ? undefined : user;
 }
 
 export function endSession(request: Request) {
@@ -86,7 +87,7 @@ export function registerUser(input: z.infer<typeof registration>) {
 
 export function authenticate(input: z.infer<typeof credentials>) {
   const user = users.get(input.username.toLowerCase());
-  if (!user?.salt || !user.passwordHash) return undefined;
+  if (!user?.salt || !user.passwordHash || user.revokedAt) return undefined;
   const actual = Buffer.from(hashPassword(input.password, user.salt).passwordHash, 'hex');
   if (!timingSafeEqual(actual, Buffer.from(user.passwordHash, 'hex'))) return undefined;
   if (user.firstLogin && (!input.invitation || input.invitation !== user.invitation || (user.invitationExpires ?? 0) < Date.now())) return undefined;
@@ -106,4 +107,21 @@ export function updateProfile(user: User, input: z.infer<typeof profile>) {
   const updated = { ...user, ...input };
   users.set(user.username, updated);
   return updated;
+}
+
+export function managedUsers() {
+  return [...users.values()].filter((user) => !user.demo).map((user) => ({
+    username: user.username, displayName: user.displayName, role: user.role, sector: user.sector,
+    revokedAt: user.revokedAt ?? null, enrolled: false,
+  }));
+}
+
+export function revokeAnalyst(username: string) {
+  const user = users.get(username);
+  if (!user || user.demo || user.role !== 'analyst') return false;
+  users.set(username, { ...user, revokedAt: user.revokedAt ?? new Date().toISOString() });
+  for (const [id, session] of sessions) {
+    if (session.username === username) sessions.delete(id);
+  }
+  return true;
 }

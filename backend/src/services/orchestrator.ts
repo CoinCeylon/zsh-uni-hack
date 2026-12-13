@@ -67,11 +67,22 @@ export class ThreatOrchestrator {
     private readonly onWarningPublished?: (warning: WarningDto) => void
   ) {}
 
-  async submitThreat(input: ThreatSubmitInput): Promise<{
+  async submitThreat(input: ThreatSubmitInput, attemptKey?: string): Promise<{
     readonly id: string;
     readonly stage: 'RECEIVED';
     readonly trackingToken: string;
   }> {
+    const trackingToken = attemptKey ?? randomBytes(24).toString('base64url');
+    const trackingTokenHash = sha256Hex(trackingToken);
+    const requestHash = attemptKey ? sha256Hex(JSON.stringify(input)) : undefined;
+    const previous = requestHash ? this.repo.findSubmissionAttempt(trackingTokenHash) : undefined;
+    if (previous) {
+      if (previous.request_hash !== requestHash) {
+        throw new OrchestratorHttpError('This submission attempt key was used for different indicator details.', 409);
+      }
+      return { id: previous.submission_id, stage: 'RECEIVED', trackingToken };
+    }
+
     let canonical: string;
     try {
       canonical = canonicalizeIoc(input.value, input.type);
@@ -88,8 +99,6 @@ export class ThreatOrchestrator {
     }
 
     const submissionId = `sub-${randomUUID()}`;
-    const trackingToken = randomBytes(24).toString('base64url');
-    const trackingTokenHash = sha256Hex(trackingToken);
     const now = new Date().toISOString();
     const timeWindow = toHourlyTimeWindow(input.detectedAt);
     const internalSector = input.sector ? toInternalSector(input.sector) : undefined;
@@ -116,11 +125,6 @@ export class ThreatOrchestrator {
       mitreTechniques: input.techniques ?? [],
     };
 
-    const existingIoc = this.repo.findIoc(iocHash);
-    if (!existingIoc) {
-      this.repo.upsertIoc(initialIoc, replayPayload);
-    }
-
     const submission: StoredSubmission = {
       submissionId,
       trackingTokenHash,
@@ -138,7 +142,11 @@ export class ThreatOrchestrator {
       updatedAt: now,
     };
 
-    this.repo.createSubmission(submission);
+    this.repo.transaction(() => {
+      if (!this.repo.findIoc(iocHash)) this.repo.upsertIoc(initialIoc, replayPayload);
+      this.repo.createSubmission(submission);
+      if (requestHash) this.repo.rememberSubmissionAttempt(trackingTokenHash, requestHash, submissionId);
+    });
     logAnonymousIntake({ submissionId, stage: 'RECEIVED', timeWindow });
 
     this.scheduleProcessing(submissionId, replayPayload);

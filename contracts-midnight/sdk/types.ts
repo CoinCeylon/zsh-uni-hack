@@ -1,4 +1,6 @@
 export interface MidnightClientConfig {
+  /** Shared public circuit address for separately running provers and verifiers. */
+  contractAddress?: string;
   /** 64-char hex admin secret used to authorize membership root updates. */
   adminSecretHex: string;
   /** Optional initial consortium member secrets (64-char hex each) to register at genesis. */

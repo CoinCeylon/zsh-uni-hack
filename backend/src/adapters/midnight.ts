@@ -34,10 +34,12 @@ export interface MidnightHealthStatus {
   readonly status: 'ok' | 'unavailable';
   readonly mode: 'live' | 'mock';
   readonly proofServerReachable?: boolean;
+  readonly contractAddress?: string;
   readonly merkleRoot?: string;
 }
 
 export interface MidnightVerifier {
+  prepareMembership?(leaves: string[]): Promise<{ root: string; activate: () => void }>;
   verifySubmissionProof(input: MidnightVerificationInput): Promise<MidnightVerificationResult>;
   isDuplicateProofOrNullifier(proof: string, canonicalIocHash: string): boolean;
   generateDemoProof(input: {
@@ -87,8 +89,10 @@ function decodeSerializedZkProof(proof: string): SerializedZkProofPayload | unde
   return undefined;
 }
 
+const MOCK_ROOT = sha256Hex('CYBERSHIELD_MOCK_CONSORTIUM_ROOT_V1');
+
 export class MockMidnightVerifier implements MidnightVerifier {
-  private readonly mockRoot = sha256Hex('CYBERSHIELD_MOCK_CONSORTIUM_ROOT_V1');
+  private readonly mockRoot = MOCK_ROOT;
 
   constructor(private readonly repo: IntelligenceRepository) {
     const existing = this.repo.getMidnightState();
@@ -190,6 +194,7 @@ interface MidnightSdkModule {
   CyberShieldMidnightClient: {
     create(config: {
       adminSecretHex: string;
+      contractAddress?: string;
       initialMemberSecretsHex?: string[];
       initialMemberLeavesHex?: string[];
       proofServerUrl?: string;
@@ -198,6 +203,7 @@ interface MidnightSdkModule {
 }
 
 interface MidnightSdkClient {
+  getContractAddress(): string;
   getMembersRoot(): string;
   getActiveEpoch(): bigint;
   checkProofServerHealth(): Promise<boolean>;
@@ -223,7 +229,8 @@ interface MidnightSdkClient {
 export class LiveMidnightVerifier implements MidnightVerifier {
   private constructor(
     private readonly repo: IntelligenceRepository,
-    private readonly client: MidnightSdkClient
+    private client: MidnightSdkClient,
+    private readonly rebuild: (leaves: string[], address: string) => Promise<MidnightSdkClient>
   ) {}
 
   static async create(
@@ -244,30 +251,39 @@ export class LiveMidnightVerifier implements MidnightVerifier {
         : randomBytes(32).toString('hex');
 
     const persisted = repo.getMidnightState();
-    const memberSecrets =
-      config.midnightMemberSecrets.length > 0
-        ? config.midnightMemberSecrets
-        : Object.values(DEMO_ORG_SALTS);
-    const computedLeaves = memberSecrets.map((secret) => sdk.computeMemberLeafHex(secret));
-    const usePersisted = Boolean(persisted && persisted.memberLeaves.length > 0);
-
+    const demoLeaves = new Set(Object.values(DEMO_ORG_SALTS).map(sdk.computeMemberLeafHex));
+    const initialLeaves = persisted && persisted.merkleRoot !== MOCK_ROOT
+      ? persisted.memberLeaves
+      : config.midnightMemberSecrets.map(sdk.computeMemberLeafHex);
+    const leaves = initialLeaves.filter((leaf) => !demoLeaves.has(leaf));
+    const contractAddress = repo.getMidnightContractAddress();
     const client = await sdk.CyberShieldMidnightClient.create({
       adminSecretHex,
-      initialMemberSecretsHex: usePersisted ? undefined : memberSecrets,
-      initialMemberLeavesHex: usePersisted ? persisted!.memberLeaves : undefined,
+      initialMemberLeavesHex: leaves,
+      contractAddress,
       proofServerUrl: config.midnightProofServerUrl,
     });
 
-    if (!usePersisted) {
-      repo.saveMidnightState({
-        merkleRoot: client.getMembersRoot(),
-        activeEpoch: Number(client.getActiveEpoch()),
-        memberLeaves: computedLeaves,
-        updatedAt: new Date().toISOString(),
-      });
-    }
+    repo.transaction(() => {
+      if (!contractAddress) repo.saveMidnightContractAddress(client.getContractAddress());
+      if (persisted?.merkleRoot !== client.getMembersRoot()) {
+        repo.saveMidnightState({
+          merkleRoot: client.getMembersRoot(),
+          activeEpoch: persisted ? persisted.activeEpoch + 1 : Number(client.getActiveEpoch()),
+          memberLeaves: leaves,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    });
 
-    return new LiveMidnightVerifier(repo, client);
+    return new LiveMidnightVerifier(repo, client, (leaves, address) => sdk.CyberShieldMidnightClient.create({
+      adminSecretHex, initialMemberLeavesHex: leaves, contractAddress: address, proofServerUrl: config.midnightProofServerUrl,
+    }));
+  }
+
+  async prepareMembership(leaves: string[]) {
+    const client = await this.rebuild(leaves, this.client.getContractAddress());
+    return { root: client.getMembersRoot(), activate: () => { this.client = client; } };
   }
 
   isDuplicateProofOrNullifier(proof: string, _canonicalIocHash: string): boolean {
@@ -321,6 +337,16 @@ export class LiveMidnightVerifier implements MidnightVerifier {
       };
     }
 
+    if (decoded.merkleRoot !== this.client.getMembersRoot()) {
+      return {
+        verified: false,
+        zkNullifier: nullifier,
+        merkleRoot: decoded.merkleRoot,
+        zkProof: input.proof,
+        reason: 'Consortium membership changed. Generate a new proof against the current root.',
+      };
+    }
+
     const recorded = this.repo.recordNullifier(nullifier, input.canonicalIocHash, decoded.merkleRoot);
     if (!recorded) {
       return {
@@ -363,6 +389,7 @@ export class LiveMidnightVerifier implements MidnightVerifier {
       status: proofServerReachable ? 'ok' : 'unavailable',
       mode: 'live',
       proofServerReachable,
+      contractAddress: this.client.getContractAddress(),
       merkleRoot: this.client.getMembersRoot(),
     };
   }

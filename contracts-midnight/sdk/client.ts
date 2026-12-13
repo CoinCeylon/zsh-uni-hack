@@ -153,11 +153,15 @@ export class CyberShieldMidnightClient {
 
     return new CyberShieldMidnightClient({
       contract,
-      contractAddress: compactRuntime.sampleContractAddress(),
+      contractAddress: config.contractAddress ?? compactRuntime.sampleContractAddress(),
       tree,
       proofServerUrl: config.proofServerUrl ?? 'http://localhost:6300',
       contractState: initResult.currentContractState,
     });
+  }
+
+  getContractAddress(): string {
+    return this.contractAddress;
   }
 
   /** Return the current active consortium Merkle root (64-char hex). */

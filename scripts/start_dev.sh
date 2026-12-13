@@ -55,6 +55,27 @@ if [ "${MIDNIGHT_MODE:-mock}" = "live" ]; then
   else
     echo "[OK]    Midnight Proof Server reachable at ${PROOF_URL}."
   fi
+
+  PROVER_ORIGIN="${MEMBER_PROVER_ORIGIN:-http://localhost:3000}"
+  if node --input-type=module -e '
+    try {
+      const response = await fetch("http://127.0.0.1:6301/enrollment", {
+        method: "OPTIONS",
+        headers: { Origin: process.argv[1], "Access-Control-Request-Method": "POST" },
+        signal: AbortSignal.timeout(1000),
+      });
+      process.exitCode = response.status === 204 &&
+        response.headers.get("access-control-allow-origin") === process.argv[1] ? 0 : 1;
+    } catch {
+      process.exitCode = 1;
+    }
+  ' "$PROVER_ORIGIN"; then
+    echo "[OK]    Midnight member prover is already running at 127.0.0.1:6301."
+  else
+    echo "[START] Midnight member prover on 127.0.0.1:6301 ..."
+    MEMBER_PROVER_PORT=6301 npm run member-prover --prefix backend &
+    PIDS+=("$!")
+  fi
 fi
 
 if [ "$WITH_AI" = true ]; then
