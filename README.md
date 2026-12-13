@@ -109,32 +109,7 @@ mode, demo accounts and simulated blockchain receipts are available.
    npm run wallet:check --prefix contracts-cardano/offchain
    ```
 
-4. **Build and open Companion from this branch.** In a separate terminal, run
-   these commands from the clone. Approve `http://localhost:3000` in the setup
-   wizard and complete the Docker check. For a separate analyst workstation,
-   build an installer for its OS with the [Companion packaging guide](desktop/README.md).
-
----
-
-## Organization / Analyst Setup & Run (Clean Start)
-
-1. **Install & build all modules:**
-   ```bash
-   ./scripts/install_all.sh
-   ```
-2. **Start the local Member Prover (`127.0.0.1:6301`):**
-   ```bash
-   cd backend && npx tsx scripts/member-prover.ts
-   ```
-   *(If `MIDNIGHT_MODE=live`, also ensure the Midnight Proof Server is running on `6300` or `MIDNIGHT_PROOF_SERVER_URL`.)*
-3. **Start the web stack (`Frontend :3000`, `Backend :4000`, `AI Engine :8000`):**
-   ```bash
-   ./scripts/start_dev.sh
-   ```
-4. **Use the Website (`http://localhost:3000`):**
-   - Sign in with your organization account (or `ADMIN_BOOTSTRAP_*` from `.env`).
-   - On first use, click **Set up this device** to enroll your device's Midnight credential.
-   - Submit an indicator using a valid `domain` (e.g., `example.com`) or full `url` with scheme (e.g., `https://www.example.com/`).
+4. **Build and open Companion (or download from the website).** You can download the pre-built Companion installer directly from the web app (**Download CyberShield Companion**), or build and open it from this branch in a separate terminal. Approve `http://localhost:3000` in the setup wizard and complete the Docker check. For a separate analyst workstation, build an installer for its OS with the [Companion packaging guide](desktop/README.md).
 
    ```bash
    npm ci --prefix desktop
@@ -149,6 +124,23 @@ mode, demo accounts and simulated blockchain receipts are available.
    and submit. Wait for **Published**, then open the receipt and confirm its
    transaction on Cardano Preprod. The backend confirms the matching Midnight
    report commitment before it starts Cardano settlement.
+
+### Organization / Analyst Setup (Hosted Website)
+
+When the Backend, AI Engine, and Frontend are already hosted, an organization analyst does **not** deploy contracts or run servers. Only follow these steps:
+
+1. Request analyst access on the website (or receive an invitation link from the Admin), sign in with the temporary password, and set your new password.
+2. Download the **CyberShield Companion** installer and the **setup file** from the website.
+3. Install and open the Companion, load the setup file, start/approve the Midnight Proof Server check, and trust the website origin.
+4. Click **Log event → Set up this device** on the website to enroll your device, then submit indicators (`domain` like `example.com` or full `url` with `https://`).
+
+### Single-Machine Troubleshooting (Port `6300` & Clean Reset)
+
+- **Port `6300` already in use:** The Companion manages its own Proof Server container on port **`6300`**. If you are running Backend + Companion on the **same** machine, always run the Backend's Proof Server on **`6302`** (`MIDNIGHT_PROOF_SERVER_URL=http://127.0.0.1:6302` in `.env`) and free `6300` if occupied:
+  ```bash
+  docker rm -f $(docker ps -q --filter "publish=6300")
+  ```
+- **Clean Reset (Local Dev):** If you wipe `backend/cybershield*.db`, you must also deploy a fresh `MIDNIGHT_CONTRACT_ADDRESS` (`node --env-file=.env contracts-midnight/dist/scripts/deploy.js`) and remove old Companion profiles (`~/.config/cybershield-companion` / `~/.config/"CyberShield Companion"`).
 
 ### URL settings
 
