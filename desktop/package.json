@@ -1,7 +1,7 @@
 {
   "name": "cybershield-companion",
   "productName": "CyberShield Companion",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Local Midnight member proving for CyberShield workstations.",
   "private": true,
   "type": "module",
