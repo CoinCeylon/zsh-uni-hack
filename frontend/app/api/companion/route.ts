@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const productName = 'CyberShield Companion';
-const version = '0.2.0';
+const version = '0.2.1';
 const filenames: Record<CompanionPlatform, string> = {
   'linux-x64': `${productName}-${version}.AppImage`,
   'windows-x64': `${productName} Setup ${version}.exe`,
