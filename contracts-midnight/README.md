@@ -63,49 +63,39 @@ Covers:
 
 ---
 
-## 4. Midnight Preview Deployment
+## 4. Live Preview workflow
 
-1. Set `MIDNIGHT_NETWORK=preview`, `MIDNIGHT_PROOF_SERVER_URL=http://localhost:6300`, and your 24-word `MIDNIGHT_WALLET_SEED` in root `.env`.
-2. Deploy:
-   ```bash
-   node --env-file=.env contracts-midnight/dist/scripts/deploy.js
-   ```
-3. **Live Preview Deployment:**
-   - **Contract Address:** `f285d2916babb0cb75de17a1ec80064c3c1950d9b5ac81dbe423abbac0cb918f`
-   - **Transaction Hash:** `43dafe45446b1bcadf4a69b50208bddd67ee186f4df3c9ec2f2e2ca85dbdae21`
-   - **Block Height:** `495440`
+The Companion keeps its Docker proof server on the analyst workstation. It proves a
+`submitReport` contract call locally. CyberShield sponsors the call with its Preview
+wallet and waits for the deployed contract to record the report binding before
+continuing to AI correlation and Cardano settlement. The report contents and the
+binding salt stay off-chain. The Cardano receipt remains independent of Preview.
 
----
+Deploy a fresh contract with the revised schema. Use a funded Preview wallet with
+DUST, a privately generated 32-byte `MIDNIGHT_ADMIN_SECRET`, and a private
+`MIDNIGHT_PRIVATE_STATE_PASSWORD`. The deployment starts with empty membership.
 
-## 5. Backend Integration Contract (Person 4)
-
-Import from `contracts-midnight/dist/sdk/index.js`:
-
-```ts
-import {
-  CyberShieldMidnightClient,
-  hashCanonicalIoc,
-} from '../contracts-midnight/dist/sdk/index.js';
-
-const client = await CyberShieldMidnightClient.create({
-  adminSecretHex: process.env.MIDNIGHT_ADMIN_SECRET!,
-  initialMemberSecretsHex: [orgASecret, orgBSecret, orgCSecret],
-  proofServerUrl: process.env.MIDNIGHT_PROOF_SERVER_URL ?? 'http://localhost:6300',
-});
-
-// Prover side
-const iocHash = hashCanonicalIoc('example-phishing.com');
-const proof = await client.generateThreatProof({
-  memberSecretHex: orgASecret,
-  canonicalIocHash: iocHash,
-  categoryCode: 1,
-});
-
-// Verifier side (Backend)
-const verification = await client.verifyThreatProof({
-  ...proof,
-  canonicalIocHash: iocHash,
-  categoryCode: 1,
-});
-const record = client.toSubmissionRecord({ iocHash, proofResult: proof, verification });
+```bash
+npm run compile --prefix contracts-midnight
+npm run build --prefix contracts-midnight
+node --env-file=.env contracts-midnight/dist/scripts/deploy.js
 ```
+
+Set `MIDNIGHT_NETWORK=preview`, `MIDNIGHT_MODE=live`, and the returned
+`MIDNIGHT_CONTRACT_ADDRESS` in the backend environment. Use a fresh database for a
+fresh contract. Keep the backend proof server available for membership updates and
+sponsor wallet operations. Run one sponsor backend per wallet and contract. Rebuild
+and distribute Companion against the revised artifacts before enrolling an analyst.
+
+For the live acceptance test, run the proof server, then run this command from
+`backend/`. Use a dedicated test deployment and test database. By default the test
+uses Cardano's synthetic adapter. To settle the report on Preprod too, set
+`TEST_PREVIEW_CARDANO=1` with the existing Preprod wallet configuration. To include
+the real AI engine, start it on port 24800 and set `TEST_PREVIEW_AI=1`.
+
+```bash
+TEST_LIVE_MIDNIGHT=1 node --env-file=../.env --import tsx --test tests/midnight-onboarding.test.ts
+```
+
+The local SDK compatibility tests exercise the old proof envelope. Their structural
+checks do not establish SNARK validity and are outside live report acceptance.

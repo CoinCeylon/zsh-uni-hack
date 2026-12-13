@@ -72,6 +72,7 @@ export async function requestMemberProof(input: {
   value: string;
   category: string;
   contractAddress?: string;
+  preview?: { detectedAt: string; sector?: string; techniques?: string[] };
 }): Promise<string> {
   if (!input.contractAddress) throw new Error('The backend did not provide the active Midnight contract address.');
   const local = await checkLocalDevice(AbortSignal.timeout(5000));

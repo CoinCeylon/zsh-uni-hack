@@ -23,16 +23,24 @@ async function main(): Promise<void> {
     );
   });
 
-  const shutdown = () => {
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     logger.info('Shutting down CyberShield Exchange Backend');
-    runtime.close();
-    server.close(() => {
-      process.exit(0);
-    });
+    try {
+      await Promise.all([
+        new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())),
+        runtime.close(),
+      ]);
+    } catch (error) {
+      logger.error({ error: error instanceof Error ? error.message : String(error) }, 'Backend shutdown failed');
+      process.exitCode = 1;
+    }
   };
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
 main().catch((error: unknown) => {

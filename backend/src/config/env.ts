@@ -28,6 +28,7 @@ const envSchema = z.object({
   SESSION_TTL_SECONDS: z.coerce.number().int().min(60).max(86400 * 7).default(3600),
   MIDNIGHT_MODE: z.enum(['live', 'mock']).default('mock'),
   MIDNIGHT_PROOF_SERVER_URL: z.string().url().default('http://localhost:6300'),
+  MIDNIGHT_CONTRACT_ADDRESS: z.string().regex(/^[a-f0-9]{64}$/).or(z.literal('')).transform((value) => value || undefined).optional(),
   MIDNIGHT_ADMIN_SECRET: z.string().optional(),
   MIDNIGHT_MEMBER_SECRETS: z.string().optional(),
   CARDANO_MODE: z.enum(['live', 'mock']).default('mock'),
@@ -55,6 +56,7 @@ export interface BackendConfig {
   readonly sessionTtlSeconds: number;
   readonly midnightMode: 'live' | 'mock';
   readonly midnightProofServerUrl: string;
+  readonly midnightContractAddress?: string;
   readonly midnightAdminSecret?: string;
   readonly midnightMemberSecrets: string[];
   readonly cardanoMode: 'live' | 'mock';
@@ -113,6 +115,7 @@ export function loadConfig(sourceEnv: NodeJS.ProcessEnv = process.env): BackendC
     sessionTtlSeconds: parsed.SESSION_TTL_SECONDS,
     midnightMode: parsed.MIDNIGHT_MODE,
     midnightProofServerUrl: parsed.MIDNIGHT_PROOF_SERVER_URL,
+    midnightContractAddress: parsed.MIDNIGHT_CONTRACT_ADDRESS,
     midnightAdminSecret: parsed.MIDNIGHT_ADMIN_SECRET,
     midnightMemberSecrets: memberSecrets,
     cardanoMode: parsed.CARDANO_MODE,

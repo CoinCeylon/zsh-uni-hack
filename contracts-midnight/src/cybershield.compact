@@ -16,6 +16,7 @@ export ledger admin: Bytes<32>;
 export ledger membersRoot: Bytes<32>;
 export ledger activeEpoch: Counter;
 export ledger usedNullifiers: Set<Bytes<32>>;
+export ledger reportBindings: Map<Bytes<32>, Bytes<32>>;
 
 // Private Witnesses (never leave the prover's machine)
 witness localAdminSecret(): Bytes<32>;
@@ -84,6 +85,22 @@ export circuit submitThreatProof(
   canonicalIocHash: Bytes<32>,
   categoryCode: Uint<8>
 ): Bytes<32> {
+  return consumeMembership(canonicalIocHash);
+}
+
+export circuit submitReport(
+  canonicalIocHash: Bytes<32>,
+  reportCommitment: Bytes<32>
+): Bytes<32> {
+  const nullifier = consumeMembership(canonicalIocHash);
+  const binding = persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "CYBERSHIELD_REPORT_V1"), canonicalIocHash, reportCommitment
+  ]);
+  reportBindings.insert(nullifier, disclose(binding));
+  return nullifier;
+}
+
+circuit consumeMembership(canonicalIocHash: Bytes<32>): Bytes<32> {
   const secret = localMemberSecret();
   const leaf = computeMemberLeaf(secret);
   const computedRoot = computeMerkleRoot(
@@ -93,9 +110,6 @@ export circuit submitThreatProof(
   );
 
   assert(computedRoot == membersRoot, "Invalid consortium membership proof");
-
-  // Bind categoryCode into domain check (valid range 1..255 or 0..255)
-  assert(categoryCode >= 0, "Invalid category code");
 
   const nullifier = persistentHash<Vector<3, Bytes<32>>>([
     pad(32, "CYBERSHIELD_SUBMISSION_V1"),

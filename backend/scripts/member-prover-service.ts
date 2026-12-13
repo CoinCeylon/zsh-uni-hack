@@ -1,14 +1,17 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { CyberShieldMidnightClient, computeMemberLeafHex } from '../../contracts-midnight/dist/sdk/index.js';
+import { CyberShieldMidnightClient, computeMemberLeafHex, computePreviewReportCommitment, provePreviewReport } from '../../contracts-midnight/dist/sdk/index.js';
 import { CATEGORY_TO_CODE } from '../src/schemas/category-codes.js';
 import { canonicalizeIoc, computeIocHash } from '../src/schemas/canonicalizer.js';
 import { threatSubmitSchema } from '../src/schemas/http-schemas.js';
 
 const hex = z.string().regex(/^[a-f0-9]{64}$/i).transform((value) => value.toLowerCase());
 const requestSchema = threatSubmitSchema.pick({ type: true, value: true, category: true })
-  .extend({ merkleRoot: hex, contractAddress: hex, leaves: z.array(hex).max(16) }).strict();
+  .extend({
+    merkleRoot: hex, contractAddress: hex, leaves: z.array(hex).max(16),
+    preview: threatSubmitSchema.pick({ detectedAt: true, sector: true, techniques: true }).strict().optional(),
+  }).strict();
 export function memberProverOrigins(configuredOrigin?: string): Set<string> {
   return new Set(configuredOrigin
     ? [new URL(configuredOrigin).origin]
@@ -83,6 +86,21 @@ export function createMemberProver({
       if (!secret || !leaves.includes(computeMemberLeafHex(secret))) {
         return { status: 409, body: { error: 'Set up this device with an approved analyst account before submitting.' } };
       }
+      const canonicalIocHash = computeIocHash(canonicalizeIoc(value, type));
+      if (input.preview) {
+        const report = input.preview;
+        const salt = randomBytes(32).toString('hex');
+        const reportCommitment = computePreviewReportCommitment({
+          indicatorType: type, category, timestamp: report.detectedAt, sector: report.sector ?? '',
+          techniques: report.techniques ?? [],
+        }, salt);
+        const prove = () => provePreviewReport({
+          contractAddress, memberSecretHex: secret, leaves, canonicalIocHash, reportCommitment, proofServerUrl,
+        });
+        const result = await (withProofServer ? withProofServer(prove) : prove());
+        const proof = Buffer.from(JSON.stringify({ version: 'cybershield-preview-v1', ...result, salt })).toString('base64');
+        return { status: 200, body: { proof } };
+      }
       const client = await CyberShieldMidnightClient.create({
         // The submission circuit uses the membership root. No consortium admin credential is needed.
         adminSecretHex: '00'.repeat(32),
@@ -93,7 +111,6 @@ export function createMemberProver({
       if (client.getMembersRoot() !== merkleRoot) {
         return { status: 409, body: { error: 'Refresh your consortium membership data before submitting. The active membership root has changed.' } };
       }
-      const canonicalIocHash = computeIocHash(canonicalizeIoc(value, type));
       const prove = () => client.generateThreatProof({
         memberSecretHex: secret,
         canonicalIocHash,
