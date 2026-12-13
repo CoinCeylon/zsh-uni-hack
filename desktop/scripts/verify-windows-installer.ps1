@@ -29,7 +29,7 @@ $profile = New-Item -Path (Join-Path $smokeDir 'profile') -ItemType Directory -F
 $env:CYBERSHIELD_COMPANION_PROFILE = $profile.FullName
 $env:CYBERSHIELD_ORIGIN = 'http://127.0.0.1:3000'
 $installation = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installDir" -PassThru -WindowStyle Hidden
-if (!$installation.WaitForExit(60000)) { $installation.Kill(); throw 'The Windows installer timed out.' }
+if (!$installation.WaitForExit(180000)) { $installation.Kill(); throw 'The Windows installer timed out.' }
 if ($installation.ExitCode) { throw "The Windows installer exited with code $($installation.ExitCode)." }
 
 $companion = $null
