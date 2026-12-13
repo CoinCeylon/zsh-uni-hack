@@ -64,7 +64,7 @@ Sets up `.env`, Python `.venv` (`ai-engine`), builds `contracts-cardano/offchain
   CARDANO_MODE=live
   MIDNIGHT_MODE=live
   ```
-  *(For Midnight live mode, also run the Proof Server: `docker run -p 6300:6300 midnightnetwork/proof-server:latest`.)*
+  Use the [CyberShield Companion](desktop/README.md) on analyst workstations that submit live events.
 
 ### 4. Start Frontend & Backend Together (One Command)
 ```bash

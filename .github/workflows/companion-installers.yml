@@ -1,0 +1,105 @@
+name: Build CyberShield Companion installers
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/companion-installers.yml
+      - desktop/**
+      - contracts-midnight/**
+      - backend/scripts/member-prover*.ts
+      - backend/src/schemas/**
+      - frontend/app/api/companion/**
+      - frontend/components/companion-download.tsx
+      - frontend/lib/companion-*
+      - frontend/tests/workspace.test.mjs
+  workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: Sign the Windows installer for distribution
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  compact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Compile the Midnight contract
+        run: |
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+            https://github.com/midnightntwrk/compact/releases/download/compact-v0.5.3/compact-installer.sh \
+            --output "$RUNNER_TEMP/compact-installer.sh"
+          sh "$RUNNER_TEMP/compact-installer.sh"
+          export PATH="$HOME/.local/bin:$HOME/.compact/bin:$PATH"
+          compact update 0.37.0
+          npm run compile --prefix contracts-midnight
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: compact-artifacts
+          path: contracts-midnight/managed/cybershield
+          if-no-files-found: error
+
+  package:
+    needs: compact
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            name: windows-x64
+            target: --win nsis --x64
+            files: desktop/release/*.exe
+          - runner: macos-15
+            name: macos
+            target: --mac dmg --x64 --arm64
+            files: desktop/release/*.dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: compact-artifacts
+          path: contracts-midnight/managed/cybershield
+      - run: npm ci --prefix contracts-midnight
+      - run: npm ci --prefix desktop
+      - run: npm test --prefix desktop
+      - name: Package installers for validation
+        if: github.event_name != 'workflow_dispatch' || matrix.name != 'windows-x64' || !inputs.sign_windows
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run package --prefix desktop -- ${{ matrix.target }} --publish never
+      - name: Package signed Windows installer
+        if: github.event_name == 'workflow_dispatch' && matrix.name == 'windows-x64' && inputs.sign_windows
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD) {
+            throw 'Configure WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD before requesting a signed build.'
+          }
+          npm run package --prefix desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build the web app for Windows download verification
+        if: matrix.name == 'windows-x64'
+        run: |
+          npm ci --prefix frontend
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build --prefix frontend
+      - name: Verify Windows installation and web download
+        if: matrix.name == 'windows-x64'
+        env:
+          EXPECT_SIGNED_INSTALLER: ${{ github.event_name == 'workflow_dispatch' && inputs.sign_windows }}
+        shell: pwsh
+        run: ./desktop/scripts/verify-windows-installer.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: companion-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error

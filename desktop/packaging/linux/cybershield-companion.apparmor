@@ -1,0 +1,7 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+# Allow Chromium's namespace sandbox for this root-owned application only.
+profile cybershield-companion /opt/cybershield-companion/cybershield-companion flags=(unconfined) {
+  userns,
+}

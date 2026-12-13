@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { test } from 'node:test';
 
 const base = process.env.TEST_BASE_URL ?? 'http://localhost:3000';
@@ -14,6 +18,55 @@ async function demo(role) {
   assert.equal(response.status, 200);
   return response.headers.get('set-cookie').split(';')[0];
 }
+
+test('the companion manifest exposes only platform-specific download paths', async () => {
+  const response = await request('companion');
+  assert.equal(response.status, 200);
+  const manifest = await response.json();
+  const extensions = {
+    'linux-x64': '\\.AppImage',
+    'windows-x64': '\\.exe',
+    'macos-arm64': '-arm64\\.dmg',
+    'macos-x64': '-x64\\.dmg',
+  };
+  for (const [platform, path] of Object.entries(manifest.downloads)) {
+    assert.ok(Object.hasOwn(extensions, platform));
+    assert.equal(path, '/api/companion?download=' + platform);
+    const installer = await fetch(base + path, { method: 'HEAD', redirect: 'manual' });
+    if (installer.status === 302) {
+      assert.equal(new URL(installer.headers.get('location')).protocol, 'https:');
+    } else {
+      assert.equal(installer.status, 200);
+      assert.match(installer.headers.get('content-disposition'), new RegExp(extensions[platform] + '"$'));
+    }
+  }
+  assert.equal((await request('companion?download=unsupported')).status, 404);
+});
+
+test('the web app advertises and serves the built Windows installer', {
+  skip: !process.env.TEST_WINDOWS_INSTALLER_FILE,
+}, async () => {
+  const installer = process.env.TEST_WINDOWS_INSTALLER_FILE;
+  const path = 'companion?download=windows-x64';
+  const manifest = await (await request('companion')).json();
+  assert.equal(manifest.downloads['windows-x64'], '/api/' + path);
+  const head = await request(path, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-disposition'), `attachment; filename="${basename(installer)}"`);
+
+  const download = await request(path);
+  assert.equal(download.status, 200);
+  const expected = createHash('sha256');
+  for await (const bytes of createReadStream(installer)) expected.update(bytes);
+  const actual = createHash('sha256');
+  let size = 0;
+  for await (const bytes of download.body) {
+    actual.update(bytes);
+    size += bytes.length;
+  }
+  assert.equal(size, (await stat(installer)).size);
+  assert.equal(actual.digest('hex'), expected.digest('hex'));
+});
 
 test('session and admin records are scoped at the service boundary', async () => {
   assert.equal((await request('account/me')).status, 401);

@@ -192,6 +192,19 @@ input[readonly] { background: #f4f7f8; color: #4e656b; }
 .detection-controls .secondary-button { min-height: 34px; }
 
 .form-actions, .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.companion-download { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid #d8e5e8; border-radius: 8px; background: #f9fcfc; }
+.companion-download label { display: block; font-weight: 650; margin-bottom: 4px; }
+.companion-download select { width: 100%; max-width: 100%; }
+.companion-download > a { text-align: center; }
+.companion-download p { margin: 0; }
+.companion-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding-left: 20px; list-style: decimal; }
+.companion-steps li { min-width: 0; }
+.companion-steps p { margin-top: 4px; }
+.companion-steps a { text-decoration: underline; }
+.companion-steps summary { cursor: pointer; }
+.companion-command { max-width: 100%; overflow-x: auto; padding: 8px; margin: 6px 0; background: #edf4f5; border-radius: 6px; }
+.companion-command code { white-space: pre; }
+
 .filters { padding: 3px 18px 12px; }
 .filter { font-size: 12px; min-height: 33px; }
 .search-field { display: flex; align-items: center; gap: 7px; padding-left: 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }

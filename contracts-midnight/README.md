@@ -24,9 +24,9 @@
 
 ## 2. Prerequisites & Local Setup
 
-1. **Compact Toolchain (`compactc 0.36.1` / `compact-runtime 0.21.0`):**
+1. **Compact Toolchain (`compactc 0.37.0` / `compact-runtime 0.22.0`):**
    ```bash
-   compact update 0.36.1
+   compact update 0.37.0
    ```
 2. **Midnight Proof Server (`9.0.2`):**
    ```bash

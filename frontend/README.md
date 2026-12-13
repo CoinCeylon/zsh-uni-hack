@@ -81,8 +81,10 @@ The frontend is a Next.js and Tailwind CSS workspace for consortium company anal
 
 ### Live Midnight submissions from a member device
 
+Analysts can open **Log event → Download CyberShield Companion** to select their platform and download the installer. On Windows, **Open companion for this site** passes the frontend origin directly to the first-run wizard. The site configuration file is available on every platform. The wizard checks local Docker and downloads the pinned Midnight image when needed. The app serves completed installers from the sibling `desktop/release` directory or the absolute path configured with `COMPANION_RELEASE_DIR`. `COMPANION_LINUX_APPIMAGE` can still point directly to a Linux AppImage. For an externally hosted installer, set the corresponding `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, or `COMPANION_MACOS_X64_URL` to its HTTPS download URL. The [CyberShield Companion deployment guide](../desktop/README.md) lists the expected filenames and native release checks. The standalone commands below remain available for local development.
+
 1. Configure the live backend with `MIDNIGHT_MODE=live`, `ENABLE_DEMO_AUTH=false`, and `ENABLE_DEMO_PROVER=false`. Set the frontend server's `BACKEND_URL` to that backend. For invitation email, set `CYBERSHIELD_PUBLIC_URL` to the HTTPS frontend URL and `INVITATION_MAIL_FROM` to the relay sender. The backend calls `/usr/sbin/sendmail`. If mail is unavailable, **Consortium access** displays an invitation the admin can deliver.
-2. On the analyst's device, build the matching Midnight SDK and run Midnight Proof Server 9.0.2 on loopback port 6300. Install backend dependencies. For development on the same machine, the root `./scripts/start_dev.sh` starts the helper when Midnight is in live mode. To start it separately, run the following from the repository root on the device where the browser runs.
+2. On the analyst's device, build the matching Midnight SDK and run Midnight Proof Server 9.0.2 on loopback port 6300. Install backend dependencies. For standalone development, start the helper from the repository root on the device where the browser runs.
 
    ```bash
    npm run member-prover --prefix backend
