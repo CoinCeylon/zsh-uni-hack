@@ -9,28 +9,30 @@ import { LogoMark, Badge, Empty, ErrorNotice, Filter, Loading, Panel, TextAction
 
 type Open = (view: string) => void;
 
-export function useResource<T>(path: string, token?: string, interval?: number) {
+export function useResource<T>(path: string, token?: string, interval?: number, shouldPoll?: (data: T) => boolean) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let continuePolling = true;
     async function refresh() {
       try {
         const result = await api<T>(path, { ...trackingOptions(token), signal: controller.signal });
         if (!controller.signal.aborted) {
           setData(result);
           setError('');
+          continuePolling = shouldPoll?.(result) ?? true;
         }
       } catch (cause) {
         if (!controller.signal.aborted) setError(message(cause));
       } finally {
-        if (interval && !controller.signal.aborted) timer = setTimeout(refresh, interval);
+        if (interval && continuePolling && !controller.signal.aborted) timer = setTimeout(refresh, interval);
       }
     }
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [path, token, interval]);
+  }, [path, token, interval, shouldPoll]);
   return { data, error };
 }
 
@@ -131,8 +133,15 @@ export function CampaignDetail({ id, open, token }: { id: string; open: Open; to
   </>;
 }
 
+function submissionIsProcessing(submission: Submission): boolean {
+  return submission.stage !== 'PUBLISHED' && submission.stage !== 'REJECTED';
+}
+
 export function SubmissionDetail({ id, token, open, admin }: { id: string; token?: string; open: Open; admin: boolean }) {
-  const { data, error } = useResource<Submission>('submissions/' + encodeURIComponent(id), token, 1200);
+  const { data, error } = useResource<Submission>(
+    'submissions/' + encodeURIComponent(id), token, 1200,
+    submissionIsProcessing
+  );
   const index = data ? stages.findIndex((stage) => stage === data.stage) : -1;
   return <>
     <Back open={open} to={admin ? 'submissions' : 'log'} text={admin ? 'Back to submissions' : 'Back to log event'} />
