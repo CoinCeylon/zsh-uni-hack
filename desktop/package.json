@@ -29,7 +29,7 @@
   "build": {
     "appId": "org.cybershield.companion",
     "asar": false,
-    "npmRebuild: false",
+    "npmRebuild": false,
     "directories": {
       "output": "release"
     },
