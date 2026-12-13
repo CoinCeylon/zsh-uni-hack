@@ -136,7 +136,7 @@ mode, demo accounts and simulated blockchain receipts are available.
 | `AI_ENGINE_URL` | Backend's AI service URL, typically `http://127.0.0.1:8000` locally. |
 | `CYBERSHIELD_PUBLIC_URL` and `INVITATION_MAIL_FROM` | HTTPS frontend URL and sender address for hosted invitation emails via sendmail. Leave both blank for manual invitations in local testing. |
 | `CORS_ORIGIN` | Allowed frontend origins. Use the sample loopback values for local testing, or the actual HTTPS frontend origin when hosted. |
-| `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, `COMPANION_MACOS_X64_URL` | Optional direct HTTPS URLs to installers built from the same revision as the backend. Leave these blank when running Companion from source or serving a local package. The existing `v0.2.0` GitHub assets predate the Preview integration. |
+| `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, `COMPANION_MACOS_X64_URL` | Direct HTTPS download URLs for the four supported platforms. The example and local config use the published `v0.2.0` assets. Update these URLs when installers from this branch are published. For live Preview testing now, build and run Companion from this branch as described above. |
 | `COMPANION_RELEASE_DIR` or `COMPANION_LINUX_APPIMAGE` | Optional absolute local path for serving installer files. The frontend also checks `desktop/release/` by default. A configured platform URL takes precedence. |
 
 The code supplies the public Midnight Preview indexer/RPC and Cardano Preprod
