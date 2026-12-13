@@ -10,7 +10,8 @@
     "build": "npm --prefix ../contracts-midnight run build && node scripts/build.mjs",
     "start": "electron .",
     "test": "node --test tests/*.test.mjs",
-    "package": "npm run build && electron-builder"
+    "package": "npm run build && electron-builder",
+    "package:signed": "npm run build && electron-builder --win nsis --x64 --publish never -c.win.forceCodeSigning=true"
   },
   "dependencies": {
     "@midnight-ntwrk/compact-runtime": "0.22.0",
@@ -28,6 +29,7 @@
   "build": {
     "appId": "org.cybershield.companion",
     "asar": false,
+    "npmRebuild: false",
     "directories": {
       "output": "release"
     },
