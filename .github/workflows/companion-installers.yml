@@ -48,6 +48,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - runner: ubuntu-22.04
+            name: linux-x64
+            target: --linux AppImage --x64
+            files: desktop/release/*.AppImage
           - runner: windows-2025
             name: windows-x64
             target: --win nsis --x64
