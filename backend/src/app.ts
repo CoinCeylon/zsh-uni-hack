@@ -31,7 +31,7 @@ export interface BackendRuntime {
   readonly broadcaster: AlertsBroadcaster;
   readonly accounts: AccountRepository;
   readonly intelligence: IntelligenceRepository;
-  readonly close: () => void;
+  readonly close: () => Promise<void>;
 }
 
 export interface CreateAppOverrides {
@@ -124,10 +124,15 @@ export async function createBackendApp(
     broadcaster,
     accounts,
     intelligence,
-    close: () => {
+    close: async () => {
       orchestrator.shutdown();
       broadcaster.close();
-      db.close();
+      try {
+        await orchestrator.drain();
+        await midnight.shutdown?.();
+      } finally {
+        db.close();
+      }
     },
   };
 }

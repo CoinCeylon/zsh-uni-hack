@@ -6,24 +6,10 @@
 
 ## Architecture
 
-```text
-[Organization / SOC]
-   │  1. Submits sanitized IOC + Midnight ZK proof (ioc.schema.json)
-   ▼
-[Backend: Canonicalize, Deduplicate & Verify Proof] (/backend, /contracts-midnight)
-   │  2. Verifies ZK proof against active membersRoot & member zkNullifier
-   ▼
-[AI Correlation & GraphSAGE Engine] (/ai-engine)
-   │  3. Links IOCs via IP/ASN/TLS/domain/feeds (campaign.schema.json) + GraphSAGE score
-   ▼
-[Cardano Relayer Anchoring] (/contracts-cardano)
-   │  4. Anchors minimal salted commitment & nullifier on Preprod (receipt.schema.json)
-   ▼
-[Early-Warning Dashboard] (/frontend)
-      5. Broadcasts actionable alerts (warning.schema.json) via REST + WebSocket
-```
-
----
+1. A CyberShield admin approves an analyst. The analyst enrolls a device through Companion, and the backend updates membership on Midnight Preview.
+2. Companion uses a local Midnight proof server to prove membership for a specific report. The analyst's private device credential stays on the workstation.
+3. The backend sponsors the Midnight transaction and waits for the deployed contract to record the report commitment. It checks that commitment before passing the report to the AI correlation engine.
+4. The backend anchors a salted indicator commitment on Cardano Preprod and publishes the result with the confirmed receipt. Authorized analysts can see the warning and related campaign evidence.
 
 ## Monorepo Structure
 
@@ -40,41 +26,124 @@
 
 ---
 
-## Quickstart
+## Start from a fresh clone
 
-### 1. Install Blockchain Toolchains (Optional for Contract Developers)
-Installs Aiken (`aiken`), Midnight Compact (`compact`), and pulls the Midnight Proof Server Docker image:
+These commands use Bash. Install Git, Node.js 22 with npm, and Python 3 with
+`venv`. For live testing, also install Docker and the [Midnight Compact
+CLI](https://docs.midnight.network/getting-started/installation). Select Compact
+**0.37.0** before installing the repo dependencies. Aiken is optional for app
+testing because the branch includes a compiled Cardano blueprint.
+
 ```bash
-./scripts/install_toolchains.sh
+git clone --branch feat/midnight-preview https://github.com/CoinCeylon/zsh-uni-hack.git
+cd zsh-uni-hack
+
+# Required for the live Preview flow
+compact update 0.37.0
+compact compile --version
+
+cp .env.example .env
+chmod 600 .env
+bash scripts/install_all.sh
 ```
 
-### 2. Install & Build All Modules (One Command)
-Sets up `.env`, Python `.venv` (`ai-engine`), builds `contracts-cardano/offchain`, compiles/builds `contracts-midnight` (when `compact` is available), links & builds `backend`, and installs `frontend`:
-```bash
-./scripts/install_all.sh
-```
+Set a private `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in `.env`.
+Choose the default **Skip** option if the installer asks about PyTorch. The app
+uses the saved model for inference.
 
-### 3. Configure `.env` (Demo Mode vs. Live Mode)
-`.env` is created automatically from [`.env.example`](.env.example).
+### Run the local demo
 
-- **Default (Demo / Mock Adapters):** `CARDANO_MODE=mock`, `MIDNIGHT_MODE=mock`, `AI_ENGINE_MODE=mock` — runs full Frontend, Backend, SQLite (`backend/cybershield.db`), Auth, and WebSockets locally with no external chains required.
-- **Live Mode:** Update `.env` following [`wallets/README.md`](wallets/README.md) and set:
-  ```env
-  AI_ENGINE_MODE=live
-  CARDANO_MODE=live
-  MIDNIGHT_MODE=live
-  ```
-  Use the [CyberShield Companion](desktop/README.md) on analyst workstations that submit live events.
+Keep `MIDNIGHT_MODE=mock`, `CARDANO_MODE=mock`, and `AI_ENGINE_MODE=mock` from
+[.env.example](.env.example). Run `bash scripts/start_dev.sh` and open
+[CyberShield](http://localhost:3000). The backend starts on port 4000. In this
+mode, demo accounts and simulated blockchain receipts are available.
 
-### 4. Start Frontend & Backend Together (One Command)
-```bash
-./scripts/start_dev.sh
-```
-- Starts **Backend** (`http://localhost:4000`) and **Frontend** (`http://localhost:3000`).
-- Automatically starts the **AI Engine** (`http://localhost:8000`) if `AI_ENGINE_MODE=live` in `.env`, or pass `--with-ai` explicitly:
-  ```bash
-  ./scripts/start_dev.sh --with-ai
-  ```
+### Run the full live testnet flow
+
+1. **Fund two dedicated test wallets.** Get tNIGHT for the **Midnight Preview**
+   wallet and register it for DUST generation. Fund a 24-word **Cardano Preprod**
+   wallet with test ADA. Follow the [wallet setup guide](wallets/README.md) for
+   both faucets and the command to derive the Cardano payment key hash.
+2. **Configure the backend.** Generate two independent values with
+   `openssl rand -hex 32`. Use one for the Midnight admin credential and one
+   for the deployment tool's private-state password. Edit the existing keys in
+   `.env` as shown below. Use a fresh database for each fresh deployment.
+
+   ```dotenv
+   MIDNIGHT_MODE=live
+   MIDNIGHT_NETWORK=preview
+   MIDNIGHT_CONTRACT_ADDRESS=
+   MIDNIGHT_ADMIN_SECRET='<first generated value>'
+   MIDNIGHT_PRIVATE_STATE_PASSWORD='<second generated value>'
+   MIDNIGHT_WALLET_SEED='<funded Midnight Preview wallet mnemonic>'
+   MIDNIGHT_PROOF_SERVER_URL=http://127.0.0.1:6302
+
+   CARDANO_MODE=live
+   CARDANO_NETWORK=Preprod
+   CARDANO_WALLET_MNEMONIC='<funded Cardano Preprod wallet mnemonic>'
+   CARDANO_RELAYER_KEY_HASH='<matching public payment key hash>'
+   KOIOS_API_TOKEN=
+
+   AI_ENGINE_MODE=live
+   AI_ENGINE_URL=http://127.0.0.1:8000
+   DATABASE_URL=sqlite:./cybershield-preview.db
+   ```
+
+3. **Start the backend proof server and deploy.** Use port `6302` on the
+   backend host so Companion can start its own container on `6300` if both are
+   running on the same computer. Wait until the health check answers before
+   deploying.
+
+   ```bash
+   docker run -d --rm --name cybershield-backend-proof \
+     -p 127.0.0.1:6302:6300 midnightntwrk/proof-server:9.0.2
+   curl -fsS http://127.0.0.1:6302/health
+   node --env-file=.env contracts-midnight/dist/scripts/deploy.js
+   ```
+
+   Copy the printed `MIDNIGHT_CONTRACT_ADDRESS` into `.env`. Keep its matching
+   private admin credential. Check Cardano funding and the key hash before
+   starting the app with `bash scripts/start_dev.sh`.
+
+   ```bash
+   npm run wallet:check --prefix contracts-cardano/offchain
+   ```
+
+4. **Build and open Companion from this branch.** In a separate terminal, run
+   these commands from the clone. Approve `http://localhost:3000` in the setup
+   wizard and complete the Docker check. For a separate analyst workstation,
+   build an installer for its OS with the [Companion packaging guide](desktop/README.md).
+
+   ```bash
+   npm ci --prefix desktop
+   npm run build --prefix desktop
+   npm start --prefix desktop
+   ```
+
+5. **Verify a synthetic submission.** Request analyst access in the web app,
+   approve it as the admin, and open the first-login link shown after approval.
+   Sign in as the analyst and use **Log event → Set up this device**. Enter a
+   synthetic domain such as `preview-smoke[.]example`, select a detection time,
+   and submit. Wait for **Published**, then open the receipt and confirm its
+   transaction on Cardano Preprod. The backend confirms the matching Midnight
+   report commitment before it starts Cardano settlement.
+
+### URL settings
+
+| Setting | What to put there |
+|---|---|
+| `MIDNIGHT_PROOF_SERVER_URL` | Backend proof server URL, typically `http://127.0.0.1:6302` for the combined local setup above. |
+| `AI_ENGINE_URL` | Backend's AI service URL, typically `http://127.0.0.1:8000` locally. |
+| `CYBERSHIELD_PUBLIC_URL` and `INVITATION_MAIL_FROM` | HTTPS frontend URL and sender address for hosted invitation emails via sendmail. Leave both blank for manual invitations in local testing. |
+| `CORS_ORIGIN` | Allowed frontend origins. Use the sample loopback values for local testing, or the actual HTTPS frontend origin when hosted. |
+| `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, `COMPANION_MACOS_X64_URL` | Direct HTTPS download URLs for the four supported platforms. The example and local config use the published `v0.2.0` assets. Update these URLs when installers from this branch are published. For live Preview testing now, build and run Companion from this branch as described above. |
+| `COMPANION_RELEASE_DIR` or `COMPANION_LINUX_APPIMAGE` | Optional absolute local path for serving installer files. The frontend also checks `desktop/release/` by default. A configured platform URL takes precedence. |
+
+The code supplies the public Midnight Preview indexer/RPC and Cardano Preprod
+Koios endpoints. The local start script passes `BACKEND_URL` to the frontend.
+For separate frontend hosting, set that variable on the frontend to your actual
+backend URL. Keep wallet mnemonics, the Midnight admin secret, and the
+private-state password in the backend's private configuration.
 
 ---
 
@@ -91,15 +160,15 @@ npm run build --prefix backend
 
 # Cardano (Aiken + off-chain tests)
 (cd contracts-cardano && aiken check)
-npm run test:offline --prefix contracts-cardano/offchain
+NODE_OPTIONS=--experimental-transform-types npm run test:offline --prefix contracts-cardano/offchain
 
-# Midnight (SDK tests)
-npm test --prefix contracts-midnight
+# Midnight SDK tests with a running local proof server
+MIDNIGHT_PROOF_SERVER_URL=http://127.0.0.1:6302 npm test --prefix contracts-midnight
 
-# Frontend (typecheck, lint, tests)
+# Frontend (start the local demo before running the HTTP tests)
 npm run typecheck --prefix frontend
 npm run lint --prefix frontend
-npm test --prefix frontend
+NODE_OPTIONS=--experimental-strip-types npm test --prefix frontend
 ```
 
 ---

@@ -7,14 +7,14 @@ import {
   type ProverKey,
   type VerifierKey,
   type ZKIR,
-} from '@midnight-ntwrk/midnight-js-types';
+} from '@midnightntwrk/midnight-js-types';
 
-export type CyberShieldCircuitId = 'submitThreatProof' | 'updateMembersRoot';
+export type CyberShieldCircuitId = 'submitThreatProof' | 'submitReport' | 'updateMembersRoot';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CANDIDATE_FROM_SRC = resolve(HERE, '../managed/cybershield');
 const CANDIDATE_FROM_DIST = resolve(HERE, '../../managed/cybershield');
-const DEFAULT_MANAGED_DIR = existsSync(resolve(CANDIDATE_FROM_SRC, 'zkir'))
+export const DEFAULT_MANAGED_DIR = existsSync(resolve(CANDIDATE_FROM_SRC, 'zkir'))
   ? CANDIDATE_FROM_SRC
   : CANDIDATE_FROM_DIST;
 

@@ -11,16 +11,22 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createBackendApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
 
-test('an approved analyst generates a real proof locally and loses membership when revoked', {
+test('a confirmed Midnight Preview report produces a verified receipt and membership revokes on-chain', {
   skip: process.env.TEST_LIVE_MIDNIGHT !== '1',
-  timeout: 120_000,
+  timeout: 480_000,
 }, async (t) => {
   const password = randomBytes(24).toString('base64url');
   const config = loadConfig({
-    NODE_ENV: 'test', DATABASE_URL: 'sqlite::memory:',
+    NODE_ENV: 'test', DATABASE_URL: process.env.TEST_PREVIEW_DB ?? 'sqlite::memory:',
     ENABLE_DEMO_AUTH: 'true', ENABLE_DEMO_PROVER: 'true',
     MIDNIGHT_MODE: 'live', MIDNIGHT_PROOF_SERVER_URL: 'http://127.0.0.1:6300',
-    CARDANO_MODE: 'mock', AI_ENGINE_MODE: 'mock',
+    MIDNIGHT_CONTRACT_ADDRESS: process.env.MIDNIGHT_CONTRACT_ADDRESS,
+    MIDNIGHT_ADMIN_SECRET: process.env.MIDNIGHT_ADMIN_SECRET,
+    CARDANO_MODE: process.env.TEST_PREVIEW_CARDANO === '1' ? 'live' : 'mock',
+    AI_ENGINE_MODE: process.env.TEST_PREVIEW_AI === '1' ? 'live' : 'mock',
+    AI_ENGINE_URL: 'http://127.0.0.1:24800',
+    MAX_CARDANO_RETRIES: '12',
+
     ADMIN_BOOTSTRAP_USERNAME: 'rootadmin', ADMIN_BOOTSTRAP_PASSWORD: password,
     ADMIN_BOOTSTRAP_EMAIL: 'root@example.test',
   });
@@ -28,9 +34,9 @@ test('an approved analyst generates a real proof locally and loses membership wh
   const server = createServer(runtime.app);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(() => {
-    runtime.close();
+  t.after(async () => {
     server.close();
+    await runtime.close();
   });
   const address = server.address();
   assert.ok(address && typeof address === 'object');
@@ -115,9 +121,11 @@ test('an approved analyst generates a real proof locally and loses membership wh
   assert.equal(membership.status, 200);
   assert.deepEqual(membership.body.leaves, [credential.commitment]);
   const health = await request('health');
-  const event = { type: 'domain', value: 'onboarding-smoke[.]example', category: 'phishing' };
+  assert.equal(health.body.dependencies.midnight.network, 'preview');
+  const event = { type: 'domain', value: `preview-smoke-${randomBytes(6).toString('hex')}[.]example`, category: 'phishing' };
+  const detectedAt = new Date().toISOString();
   const proofInput = {
-    ...event, leaves: membership.body.leaves, merkleRoot: membership.body.merkleRoot,
+    ...event, preview: { detectedAt, sector: 'Healthcare', techniques: ['T1566'] }, leaves: membership.body.leaves, merkleRoot: membership.body.merkleRoot,
     contractAddress: health.body.dependencies.midnight.contractAddress,
   };
   const started = await device('proof-jobs', proofInput);
@@ -130,18 +138,28 @@ test('an approved analyst generates a real proof locally and loses membership wh
     proofStatus = response.status;
     proofResult = await response.json();
     if (response.status !== 202) break;
-    await delay(250);
+    await delay(500);
   }
   assert.equal(proofStatus, 200, proofResult?.error);
-  const accepted = await request('threats/submit', { ...event, detectedAt: new Date().toISOString(), proof: proofResult.proof });
+  const accepted = await request('threats/submit', { ...event, detectedAt, sector: 'Healthcare', techniques: ['T1566'], proof: proofResult.proof });
   assert.equal(accepted.status, 202);
   let status;
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 180; attempt++) {
     status = (await request('submissions/' + accepted.body.id, undefined, undefined, accepted.body.trackingToken)).body;
     if (['PUBLISHED', 'REJECTED'].includes(status.stage)) break;
-    await delay(100);
+    await delay(1000);
   }
   assert.equal(status.stage, 'PUBLISHED', JSON.stringify(status));
+  const receipt = await request('receipts/' + encodeURIComponent(status.receiptId), undefined, undefined, accepted.body.trackingToken);
+  assert.equal(receipt.status, 200);
+  assert.match(receipt.body.txHash, /^[a-f0-9]{64}$/);
+  if (process.env.TEST_PREVIEW_CARDANO === '1') {
+    assert.equal(receipt.body.demo, undefined);
+    assert.match(receipt.body.commitment, /^[a-f0-9]{64}$/);
+    console.log('Cardano Preprod receipt:', receipt.body.txHash);
+  }
+  const replay = await request('threats/submit', { ...event, detectedAt, sector: 'Healthcare', techniques: ['T1566'], proof: proofResult.proof });
+  assert.equal(replay.status, 409);
   assert.equal((await request('admin/users/' + application.username + '/revoke', {}, admin.cookie)).status, 200);
   assert.equal((await request('account/me', undefined, active.cookie)).status, 401);
   assert.equal((await request('account/midnight-enrollment', undefined, newLogin.cookie)).status, 401);

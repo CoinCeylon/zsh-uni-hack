@@ -26,6 +26,7 @@ import {
   projectWarning,
   resolveCampaignDisplaySector,
   toInternalSector,
+  toDisplaySector,
 } from './projections.js';
 
 export class OrchestratorHttpError extends Error {
@@ -238,6 +239,13 @@ export class ThreatOrchestrator {
           proof: sub.zkProof,
           canonicalIocHash: sub.iocHash,
           category: replayPayload.category,
+          report: {
+            indicatorType: replayPayload.iocType,
+            category: replayPayload.category,
+            timestamp: replayPayload.timestamp,
+            sector: replayPayload.targetSector ? toDisplaySector(replayPayload.targetSector) : '',
+            techniques: replayPayload.mitreTechniques,
+          },
         });
 
         const submissionRecord = this.validator.assertSubmission({

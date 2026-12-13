@@ -28,3 +28,5 @@ export type {
   VerifyThreatProofRequest,
   VerifyThreatProofResult,
 } from './types.js';
+export { provePreviewReport } from './preview.js';
+export { computePreviewReportCommitment, parsePreviewReportEnvelope } from './report-envelope.js';

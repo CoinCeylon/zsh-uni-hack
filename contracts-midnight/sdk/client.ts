@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import * as compactRuntime from '@midnight-ntwrk/compact-runtime';
-import { httpClientProvingProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
-import { Proof } from '@midnight-ntwrk/midnight-js-protocol/v9';
+import { httpClientProvingProvider } from '@midnightntwrk/midnight-js-http-client-proof-provider';
+import { Proof } from '@midnightntwrk/midnight-js-protocol/v9';
 import {
   Contract,
   ledger,
@@ -349,8 +349,8 @@ export class CyberShieldMidnightClient {
   }
 
   /**
-   * Verifier-side (Backend): verify a Midnight ZK proof against the active
-   * `membersRoot` and reject duplicate `zkNullifier` submissions.
+   * @deprecated This helper checks the legacy local proof envelope for tests.
+   * It does not verify a SNARK. Live reports use confirmed Preview contract state.
    */
   async verifyThreatProof(request: VerifyThreatProofRequest): Promise<VerifyThreatProofResult> {
     let iocHashHex: string;

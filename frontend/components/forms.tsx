@@ -150,11 +150,16 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
     const techniques = String(form.get('techniques') || '').trim().split(/[\s,]+/).filter(Boolean);
     setBusy(true);
     try {
-      const health = await api<{ mode: string; dependencies?: { midnight: { mode: string; merkleRoot?: string; contractAddress?: string } } }>('health', { credentials: 'omit' });
+      const health = await api<{ mode: string; dependencies?: { midnight: { mode: string; network?: string; merkleRoot?: string; contractAddress?: string } } }>('health', { credentials: 'omit' });
       const midnight = health.dependencies?.midnight;
       let proof: string;
       if (midnight?.mode === 'live' && !demoOrg) {
-        proof = await requestMemberProof({ type, value, category, contractAddress: midnight.contractAddress });
+        proof = await requestMemberProof({
+          type, value, category, contractAddress: midnight.contractAddress,
+          ...(midnight.network === 'preview' ? {
+            preview: { detectedAt, sector: typeof sector === 'string' ? sector : undefined, techniques },
+          } : {}),
+        });
       } else if (demoOrg) {
         try {
           const generated = await post<{ proof: string }>('demo/proof', {
