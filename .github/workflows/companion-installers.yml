@@ -73,7 +73,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || matrix.name != 'windows-x64' || !inputs.sign_windows
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npm run package --prefix desktop -- ${{ matrix.target }} --publish never -c.npmRebuild=false
+        run: npm run package --prefix desktop -- ${{ matrix.target }} --publish never
       - name: Package signed Windows installer
         if: github.event_name == 'workflow_dispatch' && matrix.name == 'windows-x64' && inputs.sign_windows
         env:
@@ -84,7 +84,7 @@ jobs:
           if (!$env:WIN_CSC_LINK -or !$env:WIN_CSC_KEY_PASSWORD) {
             throw 'Configure WIN_CSC_LINK and WIN_CSC_KEY_PASSWORD before requesting a signed build.'
           }
-          npm run package --prefix desktop -- --win nsis --x64 --publish never -c.npmRebuild=false -c.win.forceCodeSigning=true
+          npm run package --prefix desktop
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Build the web app for Windows download verification
         if: matrix.name == 'windows-x64'
