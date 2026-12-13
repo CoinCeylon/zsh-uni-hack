@@ -83,7 +83,7 @@ Prepare `contracts-midnight/managed/cybershield` with Compact 0.37.0 before pack
 
 Build the Windows installer on Windows with `npm run package --prefix desktop -- --win nsis --x64 --publish never`. Build both Mac installers on macOS with `npm run package --prefix desktop -- --mac dmg --x64 --arm64 --publish never`. The Linux target produces an AppImage.
 
-The [Build CyberShield Companion installers workflow](../.github/workflows/companion-installers.yml) compiles Midnight on Linux and produces a native Windows installer on a Windows runner. Open a pull request that changes companion code to run unsigned validation before merging. The Windows job installs the `.exe`, checks the registered setup link and bundled member prover, creates a local Windows device credential, and verifies that the web app downloads the same `.exe`. Once the workflow is on the default branch, run it manually for distribution. Enable **Sign the Windows installer for distribution** and configure the `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` repository secrets. Select an installer whose publisher is permitted by the workstation's Application Control policy. Configure Developer ID signing and notarization separately for macOS distribution.
+The [Build CyberShield Companion installers workflow](../.github/workflows/companion-installers.yml) compiles Midnight on Linux and produces Linux x86-64, Windows x64, and macOS installers. Open a pull request that changes companion code to run unsigned validation before merging. The Windows job installs the `.exe`, checks the registered setup link and bundled member prover, creates a local Windows device credential, and verifies that the web app downloads the same `.exe`. To publish installers, push a tag matching the desktop package version, such as `v0.2.0`. The workflow creates a GitHub Release with versioned assets and stable download names. Enable **Sign the Windows installer for distribution** and configure the `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` repository secrets before producing a signed Windows release. Configure Developer ID signing and notarization separately for macOS distribution.
 
 ### Make installers available
 
@@ -96,7 +96,16 @@ Put completed files in `desktop/release/` or in the absolute directory configure
 | macOS Intel | `CyberShield Companion-0.2.0-x64.dmg` |
 | Linux x86-64 | `CyberShield Companion-0.2.0.AppImage` |
 
-For a Windows CI build, extract the `.exe` from the `companion-windows-x64` workflow artifact. Either copy the `.exe` to the frontend's release directory or host it over HTTPS and set `COMPANION_WINDOWS_X64_URL` to the direct `.exe` URL. See the [frontend deployment guide](../frontend/README.md) for the environment variables. Update the installer version expected by `frontend/app/api/companion/route.ts` when releasing a new version.
+For a CI build, download the `companion-linux-x64` artifact for Linux or `companion-windows-x64` for Windows. Copy the AppImage or `.exe` into the frontend's release directory, or host it over HTTPS and set `COMPANION_LINUX_X64_URL` or `COMPANION_WINDOWS_X64_URL` to its direct download URL. For Linux, `COMPANION_LINUX_APPIMAGE` can instead point to an absolute local AppImage path. See the [frontend deployment guide](../frontend/README.md) for the environment variables. Update the installer version expected by `frontend/app/api/companion/route.ts` when releasing a new version.
+
+For this GitHub repository, a deployment that can download public GitHub Release assets can use these stable URLs as its frontend environment values. Set them once, after the first release; subsequent `v<package-version>` releases replace the `latest` assets without changing the frontend configuration:
+
+```env
+COMPANION_LINUX_X64_URL=https://github.com/CoinCeylon/zsh-uni-hack/releases/latest/download/cybershield-companion-linux-x64.AppImage
+COMPANION_WINDOWS_X64_URL=https://github.com/CoinCeylon/zsh-uni-hack/releases/latest/download/cybershield-companion-windows-x64.exe
+COMPANION_MACOS_ARM64_URL=https://github.com/CoinCeylon/zsh-uni-hack/releases/latest/download/cybershield-companion-macos-arm64.dmg
+COMPANION_MACOS_X64_URL=https://github.com/CoinCeylon/zsh-uni-hack/releases/latest/download/cybershield-companion-macos-x64.dmg
+```
 
 ### Native first-time setup verification
 
