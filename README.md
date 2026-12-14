@@ -1,54 +1,93 @@
 # CyberShield Exchange
 
-**Privacy-preserving collaborative cyber defence** powered by **Midnight** (zero-knowledge membership & selective disclosure), **Cardano** (tamper-evident commitment receipts), and **AI / Evidence-First Graph Correlation** (explainable infrastructure correlation & GraphSAGE scoring).
+**Team Zsh, University of Moratuwa** · [UniHack 2026](https://www.coinceylon.com/unihack2026/) · Blockchain for Real-World Adoption
 
----
+CyberShield Exchange helps security teams warn each other about suspicious activity. Analysts can share a domain or URL, see how it relates to earlier reports and confirm that the report came from an approved member without publicly naming the contributor.
 
-## Quick Start for Judges (Docker — Zero Local Tooling Needed)
+**[Watch the demo on YouTube](https://www.youtube.com/playlist?list=PLH-KR-Gxl_EI)** · [Apache 2.0 licence](LICENSE)
 
-> **Only Docker is required on your machine.** No Node.js, Python, Aiken, or Midnight Compact installation is needed. Host port `6300` stays free for the CyberShield Companion.
+[Run the local demo](#run-the-local-demo) · [Verify a testnet report](#verify-a-testnet-report) · [Developer setup](#developer-setup)
 
-### Step 1: Start the Full Stack
-1. Clone the repository and place your evaluation `.env` in the repo root *(or copy `.env.example` for local mock mode)*:
-   ```bash
-   git clone https://github.com/CoinCeylon/zsh-uni-hack.git
-   cd zsh-uni-hack
-   # Place the provided evaluation .env in this folder
-   ```
-   - **Selecting a contract address (for multiple evaluators):** If a separate list of unused `MIDNIGHT_CONTRACT_ADDRESS` values was provided with `.env`, pick **one unused address** from that file and paste it into `MIDNIGHT_CONTRACT_ADDRESS=` in `.env` before starting Docker (so your fresh database matches a clean on-chain contract).
-   - *(If setting up your own fresh `.env` without the provided one, generate `MIDNIGHT_ADMIN_SECRET` and `MIDNIGHT_PRIVATE_STATE_PASSWORD` with `openssl rand -hex 32`; if using a pre-deployed `MIDNIGHT_CONTRACT_ADDRESS`, keep its matching `MIDNIGHT_ADMIN_SECRET`.)*
-2. Build and start all services (`proof-server`, `ai-engine`, `backend`, `frontend`):
-   ```bash
-   docker compose up --build
-   ```
-   *(If any host port is already busy on your machine, override it without editing Compose: `FRONTEND_PORT=3001 BACKEND_PORT=4001 docker compose up --build`.)*
-3. Open **[http://localhost:3000](http://localhost:3000)** once the services are healthy.
+## The problem with sharing threat intelligence
 
-### Step 2: Website & Companion Walkthrough (Live Verification)
-1. **Onboard an Analyst Account:**
-   - Open [http://localhost:3000](http://localhost:3000) and **Request analyst access** (or sign in as Admin with `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD` from `.env` and approve the analyst request).
-   - Open the generated **invitation link** in a private/new browser tab, sign in with the temporary credentials shown after approval, and set your new password.
-   > **Note on invitation emails:** Local/HTTP runs (`http://localhost:3000`) do not send invitation emails because HTTPS (`CYBERSHIELD_PUBLIC_URL`) and `INVITATION_MAIL_FROM` are not configured. Copy the **invitation link and temporary password directly from the Admin approval screen** instead.
-2. **Download & Set Up CyberShield Companion (from the Website):**
-   - Go to **Log event** (or the Companion download card in the web app) and download **both**:
-     1. The **CyberShield Companion** installer for your OS (`Linux AppImage`, `Windows .exe`, or `macOS .dmg`).
-     2. The **Companion setup file** (configuration file).
-   - Install and open **CyberShield Companion**, load the downloaded **setup file**, complete the Docker Proof Server check (uses `127.0.0.1:6300`), and **trust `http://localhost:3000`**.
-3. **Enroll Device & Submit an Indicator:**
-   - Back on the website, click **Log event → Set up this device** to enroll your workstation's Midnight credential.
-   - Submit a synthetic indicator (e.g., `Indicator type: Domain`, `Sanitized indicator: preview-smoke.example` or `Url: https://www.example.com/`), pick a detection time, and click **Submit indicator**.
-   - Wait for status **Published**, then inspect the correlated **Campaign Graph**, **GraphSAGE score**, **Early-Warning alert**, and the clickable **Cardano Preprod** transaction receipt.
+A bank spots a phishing email impersonating a hospital. Forwarding the email could expose a customer’s personal details. An anonymous tip, on the other hand, gives the hospital little reason to trust the warning.
 
----
+With CyberShield, the bank shares the suspicious domain, detection time and target sector while keeping the email private. The hospital’s security team can review related reports and search its own logs for the domain.
 
-## Architecture
+## How CyberShield works
 
-1. A CyberShield admin approves an analyst. The analyst enrolls a device through Companion, and the backend updates membership on Midnight Preview.
-2. Companion uses a local Midnight proof server (`127.0.0.1:6300`) to prove membership for a specific report. The analyst's private device credential stays on the workstation.
-3. The backend sponsors the Midnight transaction and waits for the deployed contract to record the report commitment. It checks that commitment before passing the report to the AI correlation engine.
-4. The backend anchors a salted indicator commitment on Cardano Preprod and publishes the result with the confirmed receipt. Authorized analysts can see the warning and related campaign evidence.
+The prototype uses Midnight to verify membership and Cardano to give members a public record of publication. The analysis takes place off-chain.
 
-## Monorepo Structure
+1. **Verify the contributor.** An administrator approves the analyst, who then enrolls a device. [CyberShield Companion](desktop/README.md) uses a private credential on that device to generate a zero-knowledge proof of membership for the report. The backend pays for the [Midnight Preview](contracts-midnight/README.md) transaction and checks that the contract recorded the report.
+2. **Find related activity.** The [analysis engine](ai-engine/README.md) standardizes the indicator, checks threat feeds and looks for links to earlier observations. Analysts can inspect those links in a campaign graph alongside a score from the GraphSAGE model.
+3. **Record a receipt.** An authorized service submits a salted commitment to [Cardano Preprod](contracts-cardano/README.md). This cryptographic record lets members check the transaction independently of CyberShield’s database. Once the receipt is confirmed, CyberShield publishes the result to authorized users.
+
+### Privacy and verification limits
+
+The public receipt contains neither the reported domain nor the analyst’s identity. Administrators know who enrolled, and the backend and analysis engine process the submitted indicator. Unusual details or timing could still reveal the source. Analysts should remove personal information before sharing a report.
+
+Cardano verifies that the authorized service issued the receipt. It relies on CyberShield to check the Midnight proof. **A verified report can still be wrong.** Analysts use the supporting evidence to decide whether a domain is malicious.
+
+## Business value and adoption
+
+An early warning gives security teams a chance to investigate a threat before it reaches their own users. Related reports help analysts prioritize leads and avoid repeating work that another team has already done.
+
+Banks, hospitals and universities can use CyberShield alongside their existing incident response tools. Organizations that already share alerts can start with a small set of approved indicators, such as suspicious domains, and expand access as more partners join.
+
+## Run the local demo
+
+You’ll need Git and Docker with Compose. Use synthetic data only.
+
+> **For UniHack judges** — We’ll also send the test secrets to **unihack@coinceylon.com**. Check that mailbox for the evaluation settings. Keep them in the project’s local `.env` file and never commit or share it.
+
+### Set up the project
+
+```bash
+git clone https://github.com/CoinCeylon/zsh-uni-hack.git
+cd zsh-uni-hack
+cp -n .env.example .env
+chmod 600 .env
+```
+
+Choose one configuration before starting the services. If you already have a configured `.env`, skip the copy step.
+
+- **Judge evaluation** — Apply the settings from the email to `.env`. If the email includes a complete `.env` file, use it in place of the example. For live mode, follow the [testnet instructions](#verify-a-testnet-report) before submitting a report.
+- **Mock demo** — Set `ADMIN_BOOTSTRAP_PASSWORD` to a unique password of 12–128 characters. Leave all three modes set to `mock`. This simulates membership proofs, AI responses and receipts without a wallet or desktop app.
+
+```bash
+docker compose up --build
+```
+
+Open [CyberShield](http://localhost:3000) once the services start. Run `docker compose ps` in another terminal to check their status. Use `docker compose down` to stop them. The database volume persists between runs.
+
+### Prepare an analyst account
+
+1. Choose **Join with your organization** and submit a sample application.
+2. In a separate browser profile, sign in with the administrator credentials from `.env` (default username `admin`). Approve the application under **Consortium access**.
+3. Copy the invitation link and temporary password from the approval screen. Local HTTP runs use manual invitations. Open the link in the analyst’s browser and change the temporary password.
+
+### Submit a sample phishing report
+
+1. Sign in as the analyst and open **Log event**.
+2. Choose **Domain** and enter `preview-smoke.example`. Select **Phishing** as the threat category and **Healthcare** as the target sector.
+3. Choose **Now** for the detection time, then click **Submit indicator**.
+4. Wait for **Published** and open the report to inspect its simulated receipt.
+
+If there are related observations, open the campaign graph to see what connects them. A single sample report may have no matches and may not trigger a warning. The receipt confirms that the report completed the workflow.
+
+## Verify a testnet report
+
+Use a separate environment with funded test wallets, a deployed Midnight contract and all three modes set to `live`. The [developer setup](#developer-setup) below cover provisioning. With an existing live configuration, Compose supplies the internal service URLs.
+
+1. Follow the account steps above. Under **Log event**, download Companion and its setup file. If installers are unavailable, use the [desktop build guide](desktop/README.md).
+2. Open Companion, load the setup file, complete the Docker check and trust the local app origin. Choose **Set up this device** on the website before submitting.
+3. Submit the synthetic report. Allow time for proof generation and network confirmations. Follow the [backend](backend/README.md) stages below, then open the published receipt and compare its transaction ID with the Cardano Preprod explorer. Check the commitment and marker against the [issuance rules](contracts-cardano/README.md).
+
+```text
+RECEIVED → VALIDATED → PRIVACY_VERIFIED → CORRELATED → ANCHORED → PUBLISHED
+```
+
+## Repository structure
 
 | Directory | Description | Docs |
 |---|---|---|
@@ -57,15 +96,16 @@
 | `ai-engine/` | Python FastAPI evidence-first NetworkX correlator & trained GraphSAGE scorer (`:8000`) | [README](ai-engine/README.md), [Integration](ai-engine/INTEGRATION.md) |
 | `backend/` | Express + SQLite + WebSocket API orchestrating proofs, AI, & Cardano (`:4000`) | [README](backend/README.md) |
 | `frontend/` | Next.js + TailwindCSS SOC Dashboard & live threat graph (`:3000`) | [README](frontend/README.md) |
+| `desktop/` | Companion app for device enrollment and local proof generation | [README](desktop/README.md) |
 | `schemas/` | Stage-separated JSON Schemas (`ioc`, `submission`, `receipt`, `campaign`, `warning`) | [README](schemas/README.md) |
 | `scripts/` | Toolchain installers, full monorepo setup, & unified dev runner | — |
 | `wallets/` | Local testnet credential & faucet instructions (keys never committed) | [README](wallets/README.md) |
 
 ---
 
-## Local Development (Without Docker)
+## Developer setup
 
-### 1. Start from a fresh clone
+### Install dependencies
 Install Git, Node.js 22 with npm, and Python 3 with `venv`. For live testing, also install Docker and the [Midnight Compact CLI](https://docs.midnight.network/getting-started/installation) (**0.37.0**). Aiken is optional because the repo includes a compiled Cardano blueprint.
 
 ```bash
@@ -76,17 +116,17 @@ cd zsh-uni-hack
 compact update 0.37.0
 compact compile --version
 
-cp .env.example .env
+cp -n .env.example .env
 chmod 600 .env
 bash scripts/install_all.sh
 ```
 
 Set a private `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in `.env`. Choose the default **Skip** option if the installer asks about PyTorch—the app uses the saved model for inference.
 
-### 2. Run the local demo (Mock Mode)
+### Start the development services in mock mode
 Keep `MIDNIGHT_MODE=mock`, `CARDANO_MODE=mock`, and `AI_ENGINE_MODE=mock` from [.env.example](.env.example). Run `bash scripts/start_dev.sh` and open [CyberShield](http://localhost:3000) (backend on `4000`).
 
-### 3. Run the full live testnet flow (Without Docker Compose)
+### Configure Midnight Preview and Cardano Preprod without Compose
 1. **Fund two dedicated test wallets.** Get tNIGHT for the **Midnight Preview** wallet and register it for DUST generation. Fund a 24-word **Cardano Preprod** wallet with test ADA. Follow the [wallet setup guide](wallets/README.md) for both faucets and the command to derive the Cardano payment key hash.
 2. **Configure `.env`.** Generate two independent values with `openssl rand -hex 32` for the Midnight admin secret and private-state password:
 
@@ -134,14 +174,13 @@ Keep `MIDNIGHT_MODE=mock`, `CARDANO_MODE=mock`, and `AI_ENGINE_MODE=mock` from [
    npm start --prefix desktop
    ```
 
-### Single-Machine Troubleshooting (Port `6300` & Clean Reset)
-- **Port `6300` already in use:** Companion manages its own Proof Server container on `6300`. Always run Backend's Proof Server on `6302` (`MIDNIGHT_PROOF_SERVER_URL=http://127.0.0.1:6302`) or via `docker compose up`, and free `6300` if occupied:
-  ```bash
-  docker rm -f $(docker ps -q --filter "publish=6300")
-  ```
-- **Clean Reset (Local Dev):** If you wipe `backend/cybershield*.db`, also deploy a fresh `MIDNIGHT_CONTRACT_ADDRESS` (`node --env-file=.env contracts-midnight/dist/scripts/deploy.js`) and remove old Companion profiles (`~/.config/cybershield-companion` / `~/.config/"CyberShield Companion"`).
+### Troubleshooting
 
-### URL settings
+- Reserve host port `6300` for Companion and `6302` for the backend proof server. Use `docker ps` to identify port conflicts.
+- If the frontend port is occupied, run `FRONTEND_PORT=3001 docker compose up --build` and use the new origin in Companion.
+- Keep the backend database, deployed Midnight contract and enrolled device profiles together. For an independent live environment, use a fresh database, contract and profile.
+
+### Service URLs and installer settings
 
 | Setting | What to put there |
 |---|---|
@@ -154,7 +193,7 @@ Keep `MIDNIGHT_MODE=mock`, `CARDANO_MODE=mock`, and `AI_ENGINE_MODE=mock` from [
 
 ---
 
-## Testing Across Modules
+## Run the tests
 
 ```bash
 # AI Engine (Python pytest + coverage)
@@ -180,14 +219,13 @@ NODE_OPTIONS=--experimental-strip-types npm test --prefix frontend
 
 ---
 
-## AI Engine & Trained GraphSAGE Model (`/ai-engine`)
-- **Evidence-First Correlator:** Normalizes indicators (`http://Example.com/` → `example.com`), cross-checks **OpenPhish**, **Phishing.Database**, **Feodo Tracker**, **URLhaus**, and **PhishTank**, and builds inspectable `evidence[]` graphs.
-- **Trained GraphSAGE Scorer:** Trained with PyTorch (`400` epochs) on `11,055` graph samples (`8,844` train / `2,211` held-out validation using OpenPhish, Phishing.Database, Feodo Tracker, and Tranco Top-1M benign domains; `val_loss: 0.0002`, `f1: 1.0`).
-- **Portable Inference:** Saved to [`ai-engine/models/graphsage_weights.npz`](ai-engine/models/graphsage_weights.npz) so inference runs anywhere with or without PyTorch installed.
+## Threat analysis and model evaluation
 
----
+The engine normalizes indicators so that different forms of the same domain can be compared. For example, `http://Example.com/` becomes `example.com`. It checks sources including OpenPhish, Phishing.Database, Feodo Tracker, URLhaus and PhishTank, then records the evidence behind each connection.
 
-## Documentation
+The [saved GraphSAGE weights](ai-engine/models/graphsage_weights.npz) let the engine score graphs without PyTorch. Offline scores alone cannot predict the false alarm rate on new reports.
+
+## Further reading
 - [System Requirements](REQUIREMENTS.md)
 - [Implementation Plan](cybershield_implementation_plan.md)
 - [Shared Schemas](schemas/README.md)
