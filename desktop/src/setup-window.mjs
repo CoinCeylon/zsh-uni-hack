@@ -13,6 +13,7 @@ export function showSetupWindow({ origin, suggestedOrigin, startupIssue, docker,
     height: 590,
     minWidth: 420,
     minHeight: 470,
+    backgroundColor: '#211813',
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

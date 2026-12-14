@@ -111,7 +111,7 @@ COMPANION_MACOS_X64_URL=https://github.com/CoinCeylon/zsh-uni-hack/releases/late
 
 Use a fresh analyst account and OS profile for each Windows and macOS test so an earlier enrollment cannot affect the result.
 
-1. Request to join, approve the analyst as an admin, then activate the invitation and change the initial password.
+1. Choose **Join with your organization** in the web app, approve the analyst as an admin, then activate the invitation and change the initial password.
 2. From **Log event → Download CyberShield Companion**, verify that the selected platform serves the matching installer and offers the site configuration.
 3. Install and launch the companion. On Windows, select **Open companion for this site** and check that the wizard prefills the origin while the companion is open and after it has been quit. On macOS, import the site configuration. Confirm the displayed frontend origin, then prepare Docker and Midnight. Verify the tray reports **Member prover ready**, the member service is reachable on `127.0.0.1:6301`, and the Midnight proof server is still stopped.
 4. Choose **Set up this device**. Verify the page confirms enrollment, the setup action disappears, and the companion stores the credential using Windows DPAPI or macOS Keychain.

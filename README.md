@@ -117,7 +117,7 @@ mode, demo accounts and simulated blockchain receipts are available.
    npm start --prefix desktop
    ```
 
-5. **Verify a synthetic submission.** Request analyst access in the web app,
+5. **Verify a synthetic submission.** Choose **Join with your organization** in the web app,
    approve it as the admin, and open the first-login link shown after approval.
    Sign in as the analyst and use **Log event → Set up this device**. Enter a
    synthetic domain such as `preview-smoke[.]example`, select a detection time,

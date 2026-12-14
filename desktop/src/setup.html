@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CyberShield Companion Setup</title>
   <link rel="stylesheet" href="setup.css">
@@ -10,27 +10,48 @@
 </head>
 <body>
   <main>
-    <h1>Set up CyberShield Companion</h1>
-    <section aria-labelledby="site-title">
-      <h2 id="site-title">CyberShield site</h2>
-      <p id="site-instructions">Download the site configuration from <strong>Log event → Download CyberShield Companion</strong>, then open it here.</p>
-      <p id="origin" hidden></p>
-      <button id="choose">Open site setup file</button>
-      <input id="site-file" type="file" accept=".cybershield" hidden>
-    </section>
-    <section aria-labelledby="docker-title">
-      <h2 id="docker-title">Docker and Midnight</h2>
-      <p>The companion checks your workstation’s Docker engine and downloads the Midnight image it needs to submit events.</p>
-      <div class="actions">
-        <button id="docker" disabled>Check Docker and prepare Midnight</button>
-        <button id="start" class="secondary">Start Docker</button>
-        <button id="guide" class="secondary">Docker installation help</button>
+    <header class="masthead">
+      <img class="brand-mark" src="cybersecurity-logo.svg" alt="" width="44" height="44">
+      <div>
+        <h1>Set up Companion</h1>
+        <p>Connect this workstation to CyberShield.</p>
       </div>
-    </section>
-    <p id="progress" role="status"></p>
+    </header>
+    <ol class="setup-steps" aria-label="Workstation setup">
+      <li id="site-step" class="setup-step" aria-current="step">
+        <span class="step-index" aria-hidden="true">1</span>
+        <div class="step-content">
+          <h2>Connect your site</h2>
+          <p id="site-instructions">In CyberShield, open <strong>Companion setup</strong> and download the site configuration.</p>
+          <p id="origin" hidden></p>
+          <button id="choose" class="step-action" disabled>Open site setup file</button>
+          <input id="site-file" type="file" accept=".cybershield" hidden>
+        </div>
+      </li>
+      <li id="docker-step" class="setup-step">
+        <span class="step-index" aria-hidden="true">2</span>
+        <div class="step-content">
+          <h2>Prepare Docker and Midnight</h2>
+          <p>Check that Docker is running and download the Midnight image used to generate proofs.</p>
+          <div class="actions">
+            <button id="docker" class="step-action" disabled>Check Docker and prepare Midnight</button>
+            <button id="start" class="text-button" disabled>Start Docker</button>
+            <button id="guide" class="text-button" disabled>Docker installation help</button>
+          </div>
+          <p id="progress" role="status"></p>
+        </div>
+      </li>
+      <li id="finish-step" class="setup-step">
+        <span class="step-index" aria-hidden="true">3</span>
+        <div class="step-content">
+          <h2>Confirm and finish</h2>
+          <p id="finish-instructions">Confirm that the site address above matches your browser.</p>
+          <button id="finish" class="step-action" disabled>Trust this site and finish</button>
+          <p id="complete" role="status" hidden>Setup complete. Return to CyberShield and select <strong>Set up this device</strong> to enroll if prompted.</p>
+        </div>
+      </li>
+    </ol>
     <p id="error" role="alert"></p>
-    <button id="finish" disabled>Trust this site and finish</button>
-    <p id="complete" role="status" hidden>Setup complete. Return to CyberShield and select <strong>Set up this device</strong> if you still need to enroll.</p>
   </main>
 </body>
 </html>

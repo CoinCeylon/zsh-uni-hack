@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, BellRing, Check, Crosshair, Radio, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Plus } from 'lucide-react';
 import type { Warning, WorkspaceSummary } from '../lib/contracts';
 import { Badge, Empty, Panel, TextAction, dateTime } from './ui';
 
@@ -8,25 +8,32 @@ type Props = {
   admin: boolean;
 };
 
-export function WarningTable({ data, open }: { data: Warning[]; open: Props['open'] }) {
-  if (!data.length) return <Empty text="No warnings match these filters." />;
-  return <div className="table-wrap"><table>
-    <thead><tr><th>Warning</th><th>Severity</th><th>Sector</th><th>Confidence</th><th>Issued</th><th><span className="sr-only">Open</span></th></tr></thead>
-    <tbody>{data.map((warning) => <tr key={warning.id}>
-      <td><button className="table-link" onClick={() => open('warning/' + warning.id)}><span className={'table-icon ' + warning.severity}><TriangleAlert size={16} /></span>{warning.title}</button></td>
-      <td><Badge value={warning.severity} /></td><td>{warning.sector}</td><td><Badge value={warning.confidence} /></td>
-      <td className="nowrap">{dateTime(warning.issuedAt)}</td>
-      <td><button className="icon-button" aria-label={'Open ' + warning.title} onClick={() => open('warning/' + warning.id)}><ArrowRight size={16} /></button></td>
-    </tr>)}</tbody>
-  </table></div>;
+export function WarningFeed({ data, open }: { data: Warning[]; open: Props['open'] }) {
+  return <ul className="warning-ledger" aria-label="Warnings">
+    {data.map((warning) => <li key={warning.id}>
+      <button type="button" className="warning-record" onClick={() => open('warning/' + warning.id)}>
+        <span className="warning-record-title">
+          <strong>{warning.title}</strong>
+          <small><span>{warning.sector}</span><span>{dateTime(warning.issuedAt)}</span></small>
+        </span>
+        <span className="warning-record-status">
+          <Badge value={warning.severity} />
+          <span className="warning-confidence"><Badge value={warning.confidence} /></span>
+        </span>
+        <ArrowRight size={17} aria-hidden="true" />
+      </button>
+    </li>)}
+  </ul>;
 }
 
 function ThreatVolume({ volume }: { volume: WorkspaceSummary['volume'] }) {
-  const maximum = Math.max(4, ...volume.map((point) => point.high + point.other));
-  const divisions = Array.from({ length: 5 }, (_, index) => (4 - index) * maximum / 4);
+  const largestBar = Math.max(1, ...volume.flatMap(({ high, other }) => [high, other]));
+  const step = Math.ceil(largestBar / 4);
+  const maximum = step * 4;
+  const divisions = Array.from({ length: 5 }, (_, index) => (4 - index) * step);
   return <div className="chart" aria-label="Seven days of warning activity">
     <div className="chart-inside">
-      <div className="chart-scale">{divisions.map((value) => <span key={value}>{Number(value.toFixed(1))}</span>)}</div>
+      <div className="chart-scale">{divisions.map((value) => <span key={value}>{value}</span>)}</div>
       <div className="chart-grid" aria-hidden="true">{divisions.map((value) => <i key={value} />)}</div>
       <div className="chart-columns">{volume.map((point, index) => <div className="chart-day" key={index} aria-label={point.day + ': ' + point.high + ' high or critical, ' + point.other + ' other'}>
         <div className="chart-bars">
@@ -41,35 +48,69 @@ function ThreatVolume({ volume }: { volume: WorkspaceSummary['volume'] }) {
 }
 
 export function Dashboard({ data, open, admin }: Props) {
-  const featured = data.campaigns[0];
+  const priority = data.warnings.find((warning) => warning.severity === 'critical')
+    ?? data.warnings.find((warning) => warning.severity === 'high')
+    ?? data.warnings[0];
+  const otherWarnings = data.warnings.filter((warning) => warning.id !== priority?.id).slice(0, 4);
   const stats = [
-    { icon: BellRing, value: data.counts.warnings, title: 'Open warnings', note: 'Within your access scope', color: 'blue' },
-    { icon: TriangleAlert, value: data.counts.critical, title: 'Critical warnings', note: 'Priority review', color: 'red' },
-    { icon: Crosshair, value: data.counts.campaigns, title: 'Linked campaigns', note: 'With investigation context', color: 'teal' },
-    { icon: Check, value: data.counts.verified, title: 'Verified warnings', note: 'Midnight outcome available', color: 'purple' },
+    { value: data.counts.warnings, title: 'Open warnings' },
+    { value: data.counts.critical, title: 'Critical warnings' },
+    { value: data.counts.campaigns, title: 'Linked campaigns' },
+    { value: data.counts.verified, title: 'Verified warnings' },
   ];
-  return <>
-    <header className="page-header"><div><h1>Threat overview</h1><p>Monitor warnings, investigate campaigns, and share threat intelligence.</p></div><span className="status-pill"><Radio size={15} /> {admin ? 'Consortium scope' : 'Sector monitoring'}</span></header>
-    {featured && <section className="hero">
-      <div className="radar" aria-hidden="true"><i /><i /><i /><i /><b /><b /><b /><b /><b /><b /></div>
-      <div className="hero-content"><span className="hero-label"><span /> Campaign in focus</span><h2>{featured.name}</h2>
-        <p>{featured.summary}</p><button className="hero-button" onClick={() => open('campaign/' + featured.id)}>Investigate campaign <ArrowRight size={16} /></button></div>
-    </section>}
-    <div className="stats">{stats.map(({ icon: Icon, title, value, note, color }) => <article className="stat" key={title}>
-      <span className={'stat-icon ' + color}><Icon size={19} /></span><div><h2>{title}</h2><strong>{value}</strong><p>{note}</p></div>
-    </article>)}</div>
-    <div className="dashboard-grid">
-      <Panel title="Warning activity" description="Volume by severity over the past 7 days" action={<span className="window-pill">Last 7 days</span>}>
+  const totals = <dl className="stats" aria-label="Threat summary">
+    {stats.map(({ value, title }) => <div className="stat" key={title}>
+      <dt>{title}</dt><dd>{value}</dd>
+    </div>)}
+  </dl>;
+  return <div className={admin ? 'admin-overview' : undefined}>
+    <header className="page-header workspace-heading dashboard-heading">
+      <div>
+        <h1>{admin ? 'Consortium overview' : 'Threat overview'}</h1>
+        <p>{admin ? 'Monitor activity across the consortium.' : 'Review warnings and investigate threats within your sector.'}</p>
+      </div>
+      {admin
+        ? <button className="secondary-button" onClick={() => open('warnings')}>View published warnings <ArrowRight size={16} /></button>
+        : <button className="primary-button" onClick={() => open('log')}><Plus size={17} /> Log event</button>}
+    </header>
+    {admin && totals}
+    <div className="overview-feature">
+      <section className="warning-brief" aria-labelledby="priority-warning">
+        {priority ? <>
+          <div className="brief-meta"><span>Priority warning</span><Badge value={priority.severity} /></div>
+          <h2 id="priority-warning">{priority.title}</h2>
+          <p>{priority.summary}</p>
+          <div className="brief-footer">
+            <small>{priority.sector} · {dateTime(priority.issuedAt)}</small>
+            <button type="button" className="primary-button" onClick={() => open('warning/' + priority.id)}>Open warning <ArrowRight size={16} /></button>
+          </div>
+        </> : <>
+          <h2 id="priority-warning">No open warnings</h2>
+          <p>New warnings for your workspace will appear here.</p>
+        </>}
+      </section>
+      <Panel title="Warning activity" description="Warnings issued in the past seven days">
         <ThreatVolume volume={data.volume} />
       </Panel>
-      <Panel title="Campaign watch" description="Campaigns linked to your intelligence" action={<span className="small-panel-icon"><Activity size={17} /></span>}>
-        {data.campaigns.length ? <div className="campaign-watch">{data.campaigns.slice(0, 4).map((campaign) => <button key={campaign.id} onClick={() => open('campaign/' + campaign.id)}>
-          <span className="campaign-marker"><Crosshair size={18} /></span><span><strong>{campaign.name}</strong><small>{campaign.sector} · {campaign.indicators.length} indicators</small></span><ArrowRight size={16} />
+    </div>
+    {!admin && totals}
+    <div className="dashboard-grid">
+      <Panel title="Recent warnings" action={<TextAction onClick={() => open('warnings')}>View all warnings</TextAction>}>
+        {otherWarnings.length ? <ul className="warning-queue">
+          {otherWarnings.map((warning) => <li key={warning.id}>
+            <button type="button" onClick={() => open('warning/' + warning.id)}>
+              <span className="queue-record"><strong>{warning.title}</strong><small>{warning.sector} · {dateTime(warning.issuedAt)}</small></span>
+              <Badge value={warning.severity} />
+              <ArrowRight className="queue-arrow" size={16} aria-hidden="true" />
+            </button>
+          </li>)}
+        </ul> : <Empty text={priority ? 'No other warnings to review.' : 'No warnings in this workspace yet.'} />}
+      </Panel>
+      <Panel title="Campaigns">
+        {data.campaigns.length ? <div className="campaign-watch">{data.campaigns.slice(0, 4).map((campaign) => <button type="button" key={campaign.id} onClick={() => open('campaign/' + campaign.id)}>
+          <span><strong>{campaign.name}</strong><small>{campaign.sector} · {campaign.indicators.length} indicators</small></span><ArrowRight size={16} aria-hidden="true" />
         </button>)}</div> : <Empty text="No authorized campaigns are available." />}
       </Panel>
     </div>
-    <Panel title={admin ? 'Created warnings' : 'Recent warnings'} description="Latest warning records in your workspace" action={<TextAction onClick={() => open('warnings')}>View all warnings</TextAction>}>
-      <WarningTable data={data.warnings.slice(0, 5)} open={open} />
-    </Panel>
-  </>;
+  </div>;
 }

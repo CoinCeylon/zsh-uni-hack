@@ -1,9 +1,9 @@
 'use client';
 
-import { Crosshair, Link2, Minus, Plus } from 'lucide-react';
+import { Link2, Minus, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Campaign } from '../lib/contracts';
-import { Empty, Panel } from './ui';
+import { label } from './ui';
 
 type Graph = NonNullable<Campaign['graph']>;
 type Point = { x: number; y: number };
@@ -60,18 +60,26 @@ export function CampaignGraph({ campaign }: { campaign: Campaign }) {
   const positions = useMemo(() => forceLayout(graph), [graph]);
   const nodes = graph?.nodes ?? [];
   const edges = graph?.edges ?? [];
+  const indicatorCount = campaign.indicators.length;
   const names = new Map(nodes.map((node) => [node.id, node.label]));
   const currentEdge = edges.find((edge) => edge.id === selected);
   const shown = currentEdge ? evidence.filter((item) => item.id === currentEdge.evidenceId) : evidence;
 
-  return <div className="form-layout graph-layout">
-    <Panel title="Campaign knowledge graph" description="Select a link to inspect what connects its indicators." action={<Crosshair size={18} />}>
-      {nodes.length ? <div className="network">
-        <div className="graph-controls">
-          <button className="icon-button" aria-label="Zoom in" onClick={() => setZoom(Math.min(1.8, zoom + 0.2))}><Plus size={17} /></button>
-          <button className="icon-button" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.6, zoom - 0.2))}><Minus size={17} /></button>
-          <button className="secondary-button" onClick={() => setZoom(1)}>Fit</button>
-        </div>
+  return <section className="investigation-graph" aria-labelledby="campaign-graph-title">
+    <div className="investigation-toolbar">
+      <div>
+        <h2 id="campaign-graph-title">Campaign knowledge graph</h2>
+        <p>{indicatorCount} {indicatorCount === 1 ? 'indicator' : 'indicators'} · {edges.length} {edges.length === 1 ? 'relationship' : 'relationships'}</p>
+      </div>
+      {!!nodes.length && <div className="graph-controls" role="group" aria-label="Graph zoom">
+        <button type="button" className="icon-button" aria-label="Zoom out" disabled={zoom <= 0.6} onClick={() => setZoom(Math.max(0.6, zoom - 0.2))}><Minus size={18} aria-hidden="true" /></button>
+        <span aria-label="Zoom level">{Math.round(zoom * 100)}%</span>
+        <button type="button" className="icon-button" aria-label="Zoom in" disabled={zoom >= 1.8} onClick={() => setZoom(Math.min(1.8, zoom + 0.2))}><Plus size={18} aria-hidden="true" /></button>
+        <button type="button" className="text-action" onClick={() => setZoom(1)}>Fit graph</button>
+      </div>}
+    </div>
+    <div className="investigation-layout">
+      {nodes.length ? <div className="network" aria-label="Indicator relationship graph">
         <div className="network-drawing" style={{ transform: 'scale(' + zoom + ')' }}>
           <svg className="network-links" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{edges.map((edge) => {
             const a = positions.get(edge.source);
@@ -80,28 +88,37 @@ export function CampaignGraph({ campaign }: { campaign: Campaign }) {
           })}</svg>
           {nodes.map((node) => {
             const point = positions.get(node.id)!;
-            return <div className="network-node" key={node.id} style={{ left: point.x + '%', top: point.y + '%' }}>
-              <span><Crosshair size={16} /></span><small title={node.label}>{node.label}<em>{node.type}</em></small>
+            const related = currentEdge?.source === node.id || currentEdge?.target === node.id;
+            return <div className="network-node" key={node.id} data-related={related} style={{ left: point.x + '%', top: point.y + '%' }}>
+              <span className="node-marker" aria-hidden="true" />
+              <small title={node.label}><strong>{node.label}</strong><em>{node.type === 'ioc' ? 'Indicator' : label(node.type)}</em></small>
             </div>;
           })}
           {edges.map((edge) => {
             const a = positions.get(edge.source);
             const b = positions.get(edge.target);
             if (!a || !b) return null;
-            return <button className="edge-button" key={edge.id} aria-label={'Inspect relationship between ' + names.get(edge.source) + ' and ' + names.get(edge.target)} aria-pressed={selected === edge.id}
-              style={{ left: (a.x + b.x) / 2 + '%', top: (a.y + b.y) / 2 + '%' }} onClick={() => select(edge.id)}><Link2 size={13} /></button>;
+            return <button type="button" className="edge-button" key={edge.id} aria-label={'Inspect relationship between ' + names.get(edge.source) + ' and ' + names.get(edge.target)} aria-pressed={selected === edge.id}
+              style={{ left: (a.x + b.x) / 2 + '%', top: (a.y + b.y) / 2 + '%' }} onClick={() => select(edge.id)}><Link2 size={15} aria-hidden="true" /></button>;
           })}
         </div>
-      </div> : <Empty text="Graph topology is unavailable. Campaign-level evidence is shown alongside." />}
-    </Panel>
-    <Panel title={currentEdge ? 'Selected relationship' : 'Campaign evidence'} action={currentEdge && <button className="text-action" onClick={() => select(undefined)}>Show all</button>}>
-      <div className="panel-copy evidence-cards" aria-live="polite">
-        {currentEdge && <p><strong>{names.get(currentEdge.source)}</strong> ↔ <strong>{names.get(currentEdge.target)}</strong></p>}
-        {shown.map((item) => <article className="evidence-card" key={item.id}>
-          <h3>{item.relation}</h3><p>{item.summary}</p><small>Evidence weight {Math.round(item.weight * 100)}%</small>
-        </article>)}
-        {!shown.length && <p>No evidence is available for {currentEdge ? 'this relationship' : 'this campaign'}.</p>}
-      </div>
-    </Panel>
-  </div>;
+      </div> : <div className="network network-empty"><p>No indicators are available to draw a graph.</p></div>}
+      <aside className="relationship-inspector" aria-label="Relationship evidence">
+        {!!edges.length && <label className="graph-relationship-picker">Inspect a relationship
+          <select value={selected ?? ''} onChange={(event) => select(event.target.value || undefined)}>
+            <option value="">All campaign evidence</option>
+            {edges.map((edge) => <option key={edge.id} value={edge.id}>{names.get(edge.source)} ↔ {names.get(edge.target)}</option>)}
+          </select>
+        </label>}
+        <div aria-live="polite">
+          <h3>{currentEdge ? 'Selected relationship' : 'Campaign evidence'}</h3>
+          {currentEdge && <p className="relationship-endpoints"><strong>{names.get(currentEdge.source)}</strong> ↔ <strong>{names.get(currentEdge.target)}</strong></p>}
+          {shown.map((item) => <article className="evidence-card" key={item.id}>
+            <h4>{label(item.relation)}</h4><p>{item.summary}</p><small>Evidence weight {Math.round(item.weight * 100)}%</small>
+          </article>)}
+          {!shown.length && <p className="evidence-empty">{currentEdge ? 'No evidence is recorded for this connection.' : 'Evidence will appear here when indicators are linked.'}</p>}
+        </div>
+      </aside>
+    </div>
+  </section>;
 }

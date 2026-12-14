@@ -22,6 +22,7 @@ await build({
 for (const asset of ['setup.html', 'setup.css', 'setup-renderer.js', 'setup-preload.cjs']) {
   await cp(new URL(`../src/${asset}`, import.meta.url), new URL(`../dist/${asset}`, import.meta.url));
 }
+await cp(new URL('../../frontend/public/cybersecurity-logo.svg', import.meta.url), new URL('../dist/cybersecurity-logo.svg', import.meta.url));
 
 const managed = new URL('../managed/cybershield/', import.meta.url);
 await mkdir(managed, { recursive: true });
