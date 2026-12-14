@@ -6,6 +6,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
+const proofImageDigest = image.split('@sha256:')[1];
+const proofParametersMount = `type=volume,source=cybershield-midnight-params-${proofImageDigest},target=/var/cache/midnight/zk-params`;
 
 class ProofServerError extends Error {
   name = 'ProofServerError';
@@ -70,7 +72,7 @@ export function createProofServer({
     owned = true;
     try {
       await docker(['run', '--detach', '--rm', '--pull=never', '--name', name,
-        '--publish', `127.0.0.1:${port}:6300`, image]);
+        '--publish', `127.0.0.1:${port}:6300`, '--mount', proofParametersMount, image]);
     } catch {
       await stop();
       throw new ProofServerError('Could not start Midnight. Check that your approved Docker engine is running and IT installed the pinned proof-server image.');

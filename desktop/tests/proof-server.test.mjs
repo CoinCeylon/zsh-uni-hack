@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createProofServer } from '../src/proof-server.mjs';
+import image from '../../frontend/lib/companion-proof-image.json' with { type: 'json' };
 
 test('starts a cold proof server once for overlapping submissions and stops it on shutdown', async () => {
   let running = false;
@@ -22,6 +23,10 @@ test('starts a cold proof server once for overlapping submissions and stops it o
   ]), ['first', 'second']);
   assert.equal(commands.filter(([operation]) => operation === 'run').length, 1);
   assert.ok(commands[0].includes('127.0.0.1:16300:6300'));
+  const digest = image.split('@sha256:')[1];
+  const mount = commands[0].indexOf('--mount');
+  assert.ok(mount >= 0, 'proof parameters must persist between cold starts');
+  assert.equal(commands[0][mount + 1], `type=volume,source=cybershield-midnight-params-${digest},target=/var/cache/midnight/zk-params`);
   await supervisor.close();
   assert.deepEqual(commands[1], ['stop', 'example-proof']);
 });
