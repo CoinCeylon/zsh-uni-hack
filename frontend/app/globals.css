@@ -485,6 +485,8 @@ input[readonly] { background: var(--surface-raised); color: var(--muted); }
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   min-height: 65px;
   padding-inline: clamp(18px, 4vw, 64px);
   background: var(--nav);

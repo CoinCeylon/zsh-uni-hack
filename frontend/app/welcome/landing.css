@@ -40,6 +40,12 @@
   .landing-brand { display: inline-flex; align-items: center; gap: .7rem; color: var(--paper); font-weight: 700; }
   .landing-brand img { flex: none; }
   .site-header a:hover, .site-footer a:hover { color: var(--paper); }
+  .top-bar .menu-anchor { min-width: 0; color: var(--paper); }
+  .top-bar .account-button { max-width: 100%; }
+  .top-bar .account-button > svg { flex-shrink: 0; }
+  .top-bar .account-dropdown { background: #211813; }
+  .top-bar .account-dropdown a { display: flex; gap: 10px; align-items: center; padding: 11px 14px; }
+  .top-bar .account-dropdown a:hover { background: var(--accent-soft); }
   .public-sign-in { color: var(--paper); border: 1px solid #a0785d; padding: .45rem .85rem; border-radius: 5px; }
   .public-sign-in:hover { background: #3a2920; }
   @media (max-width: 27rem) {

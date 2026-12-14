@@ -2,11 +2,21 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AccountMenu } from '../../components/account-menu';
+import { api, message, post } from '../../lib/api';
+import type { Account } from '../../lib/contracts';
 import { animateEvidence } from './motion';
 
 export function Landing() {
   const landing = useRef<HTMLDivElement>(null);
+  const [account, setAccount] = useState<Account | null>();
+  const [showAccount, setShowAccount] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
+  const action = account ? { href: '/workspace', label: 'Back to workspace' }
+    : { href: '/join', label: 'Join with your organization' };
 
   useEffect(() => {
     const { hash, search } = window.location;
@@ -21,8 +31,31 @@ export function Landing() {
       window.location.replace('/workspace' + search + hash);
       return;
     }
-    if (landing.current) return animateEvidence(landing.current);
+    const controller = new AbortController();
+    void api<Account>('account/me', { signal: controller.signal }).then(
+      (current) => { if (!controller.signal.aborted) setAccount(current); },
+      () => { if (!controller.signal.aborted) setAccount(null); },
+    );
+    const stopAnimation = landing.current && animateEvidence(landing.current);
+    return () => {
+      controller.abort();
+      stopAnimation?.();
+    };
   }, []);
+
+  async function signOut() {
+    setSigningOut(true);
+    setSignOutError('');
+    try {
+      await post('auth/logout', {});
+      setAccount(null);
+      setShowAccount(false);
+    } catch (cause) {
+      setSignOutError(message(cause));
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return <div className="landing" id="top" ref={landing}>
     <header className="site-header">
@@ -31,7 +64,12 @@ export function Landing() {
           <Image src="/cybersecurity-logo.svg" alt="" width={35} height={35} unoptimized />
           CyberShield
         </a>
-        <Link className="public-sign-in" href="/sign-in">Sign in</Link>
+        {account ? <AccountMenu account={account} expanded={showAccount} onToggle={() => setShowAccount(!showAccount)}>
+          <Link href="/workspace"><LayoutDashboard size={16} aria-hidden="true" />Workspace</Link>
+          <Link href="/workspace#profile"><UserRound size={16} aria-hidden="true" />Profile</Link>
+          <button type="button" disabled={signingOut} onClick={() => void signOut()}><LogOut size={16} aria-hidden="true" />Sign out</button>
+          {signOutError && <p role="alert">{signOutError}</p>}
+        </AccountMenu> : account === null && <Link className="public-sign-in" href="/sign-in">Sign in</Link>}
       </nav>
     </header>
 
@@ -72,7 +110,7 @@ export function Landing() {
           <div className="copy">
             <h1 id="intro-title"><q>Share privately.<br />Warn together.</q></h1>
             <p>CyberShield helps security teams connect threats across organizations and share warnings their peers can act on.</p>
-            <Link className="join-action" href="/join">Join with your organization</Link>
+            <Link className="join-action" href={action.href}>{action.label}</Link>
           </div>
           <a className="scroll-cue" href="#report"><span aria-hidden="true">↓</span> Follow the investigation</a>
         </section>
@@ -105,7 +143,7 @@ export function Landing() {
 
     <footer className="site-footer frame">
       <a href="#top">Back to top ↑</a>
-      <Link href="/join">Join with your organization</Link>
+      <Link href={action.href}>{action.label}</Link>
     </footer>
   </div>;
 }

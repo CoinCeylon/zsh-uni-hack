@@ -1,6 +1,7 @@
 'use client';
 
-import { Activity, ArrowUpRight, Bell, ChevronDown, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, UserRound, UserRoundPlus } from 'lucide-react';
+import { Activity, ArrowUpRight, Bell, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, UserRound, UserRoundPlus } from 'lucide-react';
+import { AccountMenu } from './account-menu';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -188,7 +189,6 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
   const selectedToken = section === 'submission' ? tracking.find((item) => item.id === id)?.trackingToken ?? token : token;
   const current = [...navigation, ...adminNavigation].find((item) => item.view === section);
   const pageLabel = current?.title ?? ({ profile: 'Profile', warning: 'Warning detail', campaign: 'Campaign investigation', submission: 'Submission status', receipt: 'Receipt' }[section] || 'Overview');
-  const initials = account.displayName.split(/\s+/).slice(0, 2).map((name) => name[0]).join('').toUpperCase();
 
   function content() {
     if (section === 'warnings') return <WarningsView open={open} admin={admin} />;
@@ -244,10 +244,10 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
             {showNotifications && <div className="dropdown notification-list"><h3>Notifications</h3>
               {notifications.length ? notifications.map((warning) => <button key={warning.id} onClick={() => open('warning/' + warning.id)}><span>{warning.title}<small>{dateTime(warning.issuedAt)}</small></span><Badge value={warning.severity} /></button>)
                 : <p>No new warnings in this session.</p>}</div>}</div>}
-          <div className="menu-anchor"><button className="account-button" aria-label="Account menu" aria-expanded={showAccount} onClick={() => { setShowNotifications(false); setShowAccount(!showAccount); }}>
-            <span className="avatar">{initials}</span><span className="account-name">{account.displayName}<small>{admin ? 'Administrator' : 'Company analyst'}</small></span><ChevronDown size={15} /></button>
-            {showAccount && <div className="dropdown account-dropdown"><button onClick={() => open('profile')}><UserRound size={16} />Profile</button>
-              <button onClick={() => void onSignOut().catch((cause) => setError(message(cause)))}><LogOut size={16} />Sign out</button></div>}</div>
+          <AccountMenu account={account} expanded={showAccount} onToggle={() => { setShowNotifications(false); setShowAccount(!showAccount); }}>
+            <button onClick={() => open('profile')}><UserRound size={16} />Profile</button>
+            <button onClick={() => void onSignOut().catch((cause) => setError(message(cause)))}><LogOut size={16} />Sign out</button>
+          </AccountMenu>
         </div>
       </header>
       {!!unread && <span className="sr-only" aria-live="polite">{unread} new warning notifications</span>}
