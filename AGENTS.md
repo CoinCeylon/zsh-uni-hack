@@ -75,3 +75,5 @@ Plan ➔ Test (TDD) ➔ Implement ➔ Review ➔ Verify ➔ Commit
 - Zero security vulnerabilities or leaked secrets.
 - Linters and typecheckers pass with zero errors.
 - Code is maintainable, readable, and properly documented.
+
+
