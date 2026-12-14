@@ -38,23 +38,35 @@ Banks, hospitals and universities can use CyberShield alongside their existing i
 
 You’ll need Git and Docker with Compose. Use synthetic data only.
 
-> **For UniHack judges** — We’ll also send the test secrets to **unihack@coinceylon.com**. Check that mailbox for the evaluation settings. Keep them in the project’s local `.env` file and never commit or share it.
-
-### Set up the project
-
 ```bash
 git clone https://github.com/CoinCeylon/zsh-uni-hack.git
 cd zsh-uni-hack
-cp -n .env.example .env
-chmod 600 .env
 ```
 
-Choose one configuration before starting the services. If you already have a configured `.env`, skip the copy step.
+Choose **Judge evaluation** or **Mock demo** before starting the services.
 
-- **Judge evaluation** — Apply the settings from the email to `.env`. If the email includes a complete `.env` file, use it in place of the example. For live mode, follow the [testnet instructions](#verify-a-testnet-report) before submitting a report.
-- **Mock demo** — Set `ADMIN_BOOTSTRAP_PASSWORD` to a unique password of 12–128 characters. Leave all three modes set to `mock`. This simulates membership proofs, AI responses and receipts without a wallet or desktop app.
+### Judge evaluation
+
+Check the **unihack@coinceylon.com** mailbox for the three attachments from Team Zsh. Keep the files private and out of Git.
+
+| Attachment | What to do |
+|---|---|
+| `.env` | Save the supplied configuration as `./.env` in the repository root. It includes the testnet credentials. |
+| `midnight-contract-address.txt` | Choose **one unused address** and set `MIDNIGHT_CONTRACT_ADDRESS` in `./.env` to that address. |
+| `.midnight-preview-cache.json` (optional) | Save it as `./wallets/.midnight-preview-cache.json` to skip the initial wallet sync, which usually takes about five minutes. |
+
+Keep the supplied `MIDNIGHT_ADMIN_SECRET` unchanged. The pre-deployed contracts only work with that secret. If you change it, [deploy a new contract](#configure-midnight-preview-and-cardano-preprod-without-compose).
+
+Continue to [Start the services](#start-the-services).
+
+### Mock demo
+
+For a simulated run without the attachments, a wallet or Companion, copy `.env.example` to `.env` in a fresh clone. Set `ADMIN_BOOTSTRAP_PASSWORD` to a unique password of 12–128 characters and leave all three modes set to `mock`. This simulates membership proofs, AI responses and receipts.
+
+### Start the services
 
 ```bash
+chmod 600 .env
 docker compose up --build
 ```
 
@@ -65,6 +77,8 @@ Open [CyberShield](http://localhost:3000) once the services start. Run `docker c
 1. Choose **Join with your organization** and submit a sample application.
 2. In a separate browser profile, sign in with the administrator credentials from `.env` (default username `admin`). Approve the application under **Consortium access**.
 3. Copy the invitation link and temporary password from the approval screen. Local HTTP runs use manual invitations. Open the link in the analyst’s browser and change the temporary password.
+
+**Judges using the supplied configuration** should now [set up Companion and verify a testnet report](#verify-a-testnet-report). For the mock demo, continue below.
 
 ### Submit a sample phishing report
 
