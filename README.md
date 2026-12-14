@@ -55,6 +55,8 @@ Check the **unihack@coinceylon.com** mailbox for the three attachments from Team
 | `midnight-contract-address.txt` | Choose **one unused address** and set `MIDNIGHT_CONTRACT_ADDRESS` in `./.env` to that address. |
 | `.midnight-preview-cache.json` (optional) | Save it as `./wallets/.midnight-preview-cache.json` to skip the initial wallet sync, which usually takes about five minutes. |
 
+> If you plan to change the code or adjust the configuration beyond the steps above, please review [Developer setup](#developer-setup) first.
+
 Keep the supplied `MIDNIGHT_ADMIN_SECRET` unchanged. The pre-deployed contracts only work with that secret. If you change it, [deploy a new contract](#configure-midnight-preview-and-cardano-preprod-without-compose).
 
 Continue to [Start the services](#start-the-services).

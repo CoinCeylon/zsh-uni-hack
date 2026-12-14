@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
@@ -34,22 +34,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install Semgrep
+        run: python3 -m pip install semgrep
 
       - name: Run Semgrep with OWASP Rules
         run: |
-          python3 -m pip install --upgrade pip
-          pip install semgrep
+          status=0
           # Scan application source code using OWASP Top 10 ruleset
           # Excludes CI configs (.github), agent rules/skills (.agents), and tests
           semgrep scan \
             --config "p/owasp-top-ten" \
             --config "p/security-audit" \
+            --json-output "$RUNNER_TEMP/semgrep.json" \
             --error \
             --exclude ".github/" \
             --exclude ".agents/" \
             --exclude ".githooks/" \
-            --exclude "tests/"
+            --exclude "tests/" || status=$?
+
+          if [[ -s "$RUNNER_TEMP/semgrep.json" ]]; then
+            jq -r '"### Semgrep findings: \(.results | length)",
+              (.results[:50][] | "    \(.path | @json):\(.start.line)  \(.check_id | @json)")' \
+              "$RUNNER_TEMP/semgrep.json" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$status" != 0 ]]; then
+            echo "Semgrep failed before generating a report. Check the scan log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
 
   # ─── 3. Unified Security Gate ───────────────────────────────────────────────
   security-gate:
