@@ -206,7 +206,8 @@ export function SubmissionDetail({ id, token, open, admin }: { id: string; token
           const current = step === index && !complete;
           return <li key={stage} className={complete ? 'complete' : undefined} aria-current={current ? 'step' : undefined}>
             {complete ? <Check size={18} aria-hidden="true" /> : <Circle size={18} aria-hidden="true" />}
-            <span>{label(stage.toLowerCase())}</span>{current && <small>Current stage</small>}
+            <span>{label(stage.toLowerCase())}</span>
+            <small className="timeline-stage-label">Current stage</small>
           </li>;
         })}</ol>
         {data.stage === 'REJECTED' && <ErrorNotice text={submissionFailureMessage(data.failureReason)} />}
