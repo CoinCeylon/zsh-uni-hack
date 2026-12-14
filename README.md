@@ -4,10 +4,45 @@
 
 ---
 
+## Quick Start for Judges (Docker — Zero Local Tooling Needed)
+
+> **Only Docker is required on your machine.** No Node.js, Python, Aiken, or Midnight Compact installation is needed. Host port `6300` stays free for the CyberShield Companion.
+
+### Step 1: Start the Full Stack
+1. Clone the repository and place your evaluation `.env` in the repo root *(or copy `.env.example` for local mock mode)*:
+   ```bash
+   git clone https://github.com/CoinCeylon/zsh-uni-hack.git
+   cd zsh-uni-hack
+   # Place the provided evaluation .env in this folder
+   ```
+2. Build and start all services (`proof-server`, `ai-engine`, `backend`, `frontend`):
+   ```bash
+   docker compose up --build
+   ```
+   *(If any host port is already busy on your machine, override it without editing Compose: `FRONTEND_PORT=3001 BACKEND_PORT=4001 docker compose up --build`.)*
+3. Open **[http://localhost:3000](http://localhost:3000)** once the services are healthy.
+
+### Step 2: Website & Companion Walkthrough (Live Verification)
+1. **Onboard an Analyst Account:**
+   - Open [http://localhost:3000](http://localhost:3000) and **Request analyst access** (or sign in as Admin with `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD` from `.env` and approve the analyst request).
+   - Open the generated **invitation link** in a private/new browser tab, sign in with the temporary credentials shown after approval, and set your new password.
+   > **Note on invitation emails:** Local/HTTP runs (`http://localhost:3000`) do not send invitation emails because HTTPS (`CYBERSHIELD_PUBLIC_URL`) and `INVITATION_MAIL_FROM` are not configured. Copy the **invitation link and temporary password directly from the Admin approval screen** instead.
+2. **Download & Set Up CyberShield Companion (from the Website):**
+   - Go to **Log event** (or the Companion download card in the web app) and download **both**:
+     1. The **CyberShield Companion** installer for your OS (`Linux AppImage`, `Windows .exe`, or `macOS .dmg`).
+     2. The **Companion setup file** (configuration file).
+   - Install and open **CyberShield Companion**, load the downloaded **setup file**, complete the Docker Proof Server check (uses `127.0.0.1:6300`), and **trust `http://localhost:3000`**.
+3. **Enroll Device & Submit an Indicator:**
+   - Back on the website, click **Log event → Set up this device** to enroll your workstation's Midnight credential.
+   - Submit a synthetic indicator (e.g., `Indicator type: Domain`, `Sanitized indicator: preview-smoke.example` or `Url: https://www.example.com/`), pick a detection time, and click **Submit indicator**.
+   - Wait for status **Published**, then inspect the correlated **Campaign Graph**, **GraphSAGE score**, **Early-Warning alert**, and the clickable **Cardano Preprod** transaction receipt.
+
+---
+
 ## Architecture
 
 1. A CyberShield admin approves an analyst. The analyst enrolls a device through Companion, and the backend updates membership on Midnight Preview.
-2. Companion uses a local Midnight proof server to prove membership for a specific report. The analyst's private device credential stays on the workstation.
+2. Companion uses a local Midnight proof server (`127.0.0.1:6300`) to prove membership for a specific report. The analyst's private device credential stays on the workstation.
 3. The backend sponsors the Midnight transaction and waits for the deployed contract to record the report commitment. It checks that commitment before passing the report to the AI correlation engine.
 4. The backend anchors a salted indicator commitment on Cardano Preprod and publishes the result with the confirmed receipt. Authorized analysts can see the warning and related campaign evidence.
 
@@ -26,16 +61,13 @@
 
 ---
 
-## Start from a fresh clone
+## Local Development (Without Docker)
 
-These commands use Bash. Install Git, Node.js 22 with npm, and Python 3 with
-`venv`. For live testing, also install Docker and the [Midnight Compact
-CLI](https://docs.midnight.network/getting-started/installation). Select Compact
-**0.37.0** before installing the repo dependencies. Aiken is optional for app
-testing because the branch includes a compiled Cardano blueprint.
+### 1. Start from a fresh clone
+Install Git, Node.js 22 with npm, and Python 3 with `venv`. For live testing, also install Docker and the [Midnight Compact CLI](https://docs.midnight.network/getting-started/installation) (**0.37.0**). Aiken is optional because the repo includes a compiled Cardano blueprint.
 
 ```bash
-git clone --branch feat/midnight-preview https://github.com/CoinCeylon/zsh-uni-hack.git
+git clone https://github.com/CoinCeylon/zsh-uni-hack.git
 cd zsh-uni-hack
 
 # Required for the live Preview flow
@@ -47,27 +79,14 @@ chmod 600 .env
 bash scripts/install_all.sh
 ```
 
-Set a private `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in `.env`.
-Choose the default **Skip** option if the installer asks about PyTorch. The app
-uses the saved model for inference.
+Set a private `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in `.env`. Choose the default **Skip** option if the installer asks about PyTorch—the app uses the saved model for inference.
 
-### Run the local demo
+### 2. Run the local demo (Mock Mode)
+Keep `MIDNIGHT_MODE=mock`, `CARDANO_MODE=mock`, and `AI_ENGINE_MODE=mock` from [.env.example](.env.example). Run `bash scripts/start_dev.sh` and open [CyberShield](http://localhost:3000) (backend on `4000`).
 
-Keep `MIDNIGHT_MODE=mock`, `CARDANO_MODE=mock`, and `AI_ENGINE_MODE=mock` from
-[.env.example](.env.example). Run `bash scripts/start_dev.sh` and open
-[CyberShield](http://localhost:3000). The backend starts on port 4000. In this
-mode, demo accounts and simulated blockchain receipts are available.
-
-### Run the full live testnet flow
-
-1. **Fund two dedicated test wallets.** Get tNIGHT for the **Midnight Preview**
-   wallet and register it for DUST generation. Fund a 24-word **Cardano Preprod**
-   wallet with test ADA. Follow the [wallet setup guide](wallets/README.md) for
-   both faucets and the command to derive the Cardano payment key hash.
-2. **Configure the backend.** Generate two independent values with
-   `openssl rand -hex 32`. Use one for the Midnight admin credential and one
-   for the deployment tool's private-state password. Edit the existing keys in
-   `.env` as shown below. Use a fresh database for each fresh deployment.
+### 3. Run the full live testnet flow (Without Docker Compose)
+1. **Fund two dedicated test wallets.** Get tNIGHT for the **Midnight Preview** wallet and register it for DUST generation. Fund a 24-word **Cardano Preprod** wallet with test ADA. Follow the [wallet setup guide](wallets/README.md) for both faucets and the command to derive the Cardano payment key hash.
+2. **Configure `.env`.** Generate two independent values with `openssl rand -hex 32` for the Midnight admin secret and private-state password:
 
    ```dotenv
    MIDNIGHT_MODE=live
@@ -89,10 +108,7 @@ mode, demo accounts and simulated blockchain receipts are available.
    DATABASE_URL=sqlite:./cybershield-preview.db
    ```
 
-3. **Start the backend proof server and deploy.** Use port `6302` on the
-   backend host so Companion can start its own container on `6300` if both are
-   running on the same computer. Wait until the health check answers before
-   deploying.
+3. **Start the backend proof server (`6302`) and deploy.** Use port `6302` on the backend host so Companion can start its own container on `6300` on the same machine:
 
    ```bash
    docker run -d --rm --name cybershield-backend-proof \
@@ -101,15 +117,14 @@ mode, demo accounts and simulated blockchain receipts are available.
    node --env-file=.env contracts-midnight/dist/scripts/deploy.js
    ```
 
-   Copy the printed `MIDNIGHT_CONTRACT_ADDRESS` into `.env`. Keep its matching
-   private admin credential. Check Cardano funding and the key hash before
-   starting the app with `bash scripts/start_dev.sh`.
+   Copy the printed `MIDNIGHT_CONTRACT_ADDRESS` into `.env`, check Cardano funding, and start the stack:
 
    ```bash
    npm run wallet:check --prefix contracts-cardano/offchain
+   bash scripts/start_dev.sh
    ```
 
-4. **Build and open Companion (or download from the website).** You can download the pre-built Companion installer directly from the web app (**Download CyberShield Companion**), or build and open it from this branch in a separate terminal. Approve `http://localhost:3000` in the setup wizard and complete the Docker check. For a separate analyst workstation, build an installer for its OS with the [Companion packaging guide](desktop/README.md).
+4. **Build and open Companion (or download from the website).** Download the pre-built installer from the web app (**Download CyberShield Companion**), or build and run it locally from `desktop/` ([Companion packaging guide](desktop/README.md)):
 
    ```bash
    npm ci --prefix desktop
@@ -117,47 +132,23 @@ mode, demo accounts and simulated blockchain receipts are available.
    npm start --prefix desktop
    ```
 
-5. **Verify a synthetic submission.** Choose **Join with your organization** in the web app,
-   approve it as the admin, and open the first-login link shown after approval.
-   Sign in as the analyst and use **Log event → Set up this device**. Enter a
-   synthetic domain such as `preview-smoke[.]example`, select a detection time,
-   and submit. Wait for **Published**, then open the receipt and confirm its
-   transaction on Cardano Preprod. The backend confirms the matching Midnight
-   report commitment before it starts Cardano settlement.
-
-### Organization / Analyst Setup (Hosted Website)
-
-When the Backend, AI Engine, and Frontend are already hosted, an organization analyst does **not** deploy contracts or run servers. Only follow these steps:
-
-1. Request analyst access on the website (or receive an invitation link from the Admin), sign in with the temporary password, and set your new password.
-2. Download the **CyberShield Companion** installer and the **setup file** from the website.
-3. Install and open the Companion, load the setup file, start/approve the Midnight Proof Server check, and trust the website origin.
-4. Click **Log event → Set up this device** on the website to enroll your device, then submit indicators (`domain` like `example.com` or full `url` with `https://`).
-
 ### Single-Machine Troubleshooting (Port `6300` & Clean Reset)
-
-- **Port `6300` already in use:** The Companion manages its own Proof Server container on port **`6300`**. If you are running Backend + Companion on the **same** machine, always run the Backend's Proof Server on **`6302`** (`MIDNIGHT_PROOF_SERVER_URL=http://127.0.0.1:6302` in `.env`) and free `6300` if occupied:
+- **Port `6300` already in use:** Companion manages its own Proof Server container on `6300`. Always run Backend's Proof Server on `6302` (`MIDNIGHT_PROOF_SERVER_URL=http://127.0.0.1:6302`) or via `docker compose up`, and free `6300` if occupied:
   ```bash
   docker rm -f $(docker ps -q --filter "publish=6300")
   ```
-- **Clean Reset (Local Dev):** If you wipe `backend/cybershield*.db`, you must also deploy a fresh `MIDNIGHT_CONTRACT_ADDRESS` (`node --env-file=.env contracts-midnight/dist/scripts/deploy.js`) and remove old Companion profiles (`~/.config/cybershield-companion` / `~/.config/"CyberShield Companion"`).
+- **Clean Reset (Local Dev):** If you wipe `backend/cybershield*.db`, also deploy a fresh `MIDNIGHT_CONTRACT_ADDRESS` (`node --env-file=.env contracts-midnight/dist/scripts/deploy.js`) and remove old Companion profiles (`~/.config/cybershield-companion` / `~/.config/"CyberShield Companion"`).
 
 ### URL settings
 
 | Setting | What to put there |
 |---|---|
-| `MIDNIGHT_PROOF_SERVER_URL` | Backend proof server URL, typically `http://127.0.0.1:6302` for the combined local setup above. |
-| `AI_ENGINE_URL` | Backend's AI service URL, typically `http://127.0.0.1:8000` locally. |
+| `MIDNIGHT_PROOF_SERVER_URL` | Backend proof server URL (`http://proof-server:6300` inside Compose, or `http://127.0.0.1:6302` locally). |
+| `AI_ENGINE_URL` | Backend's AI service URL (`http://ai-engine:8000` inside Compose, or `http://127.0.0.1:8000` locally). |
 | `CYBERSHIELD_PUBLIC_URL` and `INVITATION_MAIL_FROM` | HTTPS frontend URL and sender address for hosted invitation emails via sendmail. Leave both blank for manual invitations in local testing. |
-| `CORS_ORIGIN` | Allowed frontend origins. Use the sample loopback values for local testing, or the actual HTTPS frontend origin when hosted. |
-| `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, `COMPANION_MACOS_X64_URL` | Direct HTTPS download URLs for the four supported platforms. The example and local config use the published `v0.2.0` assets. Update these URLs when installers from this branch are published. For live Preview testing now, build and run Companion from this branch as described above. |
-| `COMPANION_RELEASE_DIR` or `COMPANION_LINUX_APPIMAGE` | Optional absolute local path for serving installer files. The frontend also checks `desktop/release/` by default. A configured platform URL takes precedence. |
-
-The code supplies the public Midnight Preview indexer/RPC and Cardano Preprod
-Koios endpoints. The local start script passes `BACKEND_URL` to the frontend.
-For separate frontend hosting, set that variable on the frontend to your actual
-backend URL. Keep wallet mnemonics, the Midnight admin secret, and the
-private-state password in the backend's private configuration.
+| `CORS_ORIGIN` | Allowed frontend origins. Defaults to loopback origins for local/Compose testing. |
+| `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, `COMPANION_MACOS_X64_URL` | Direct HTTPS download URLs for the four supported platforms (`v0.2.1` release assets). |
+| `COMPANION_RELEASE_DIR` or `COMPANION_LINUX_APPIMAGE` | Optional absolute local path for serving installer files. The frontend also checks `desktop/release/` by default. |
 
 ---
 
