@@ -15,6 +15,8 @@
    cd zsh-uni-hack
    # Place the provided evaluation .env in this folder
    ```
+   - **Selecting a contract address (for multiple evaluators):** If a separate list of unused `MIDNIGHT_CONTRACT_ADDRESS` values was provided with `.env`, pick **one unused address** from that file and paste it into `MIDNIGHT_CONTRACT_ADDRESS=` in `.env` before starting Docker (so your fresh database matches a clean on-chain contract).
+   - *(If setting up your own fresh `.env` without the provided one, generate `MIDNIGHT_ADMIN_SECRET` and `MIDNIGHT_PRIVATE_STATE_PASSWORD` with `openssl rand -hex 32`; if using a pre-deployed `MIDNIGHT_CONTRACT_ADDRESS`, keep its matching `MIDNIGHT_ADMIN_SECRET`.)*
 2. Build and start all services (`proof-server`, `ai-engine`, `backend`, `frontend`):
    ```bash
    docker compose up --build
