@@ -1,4 +1,5 @@
 const config = {
+  devIndicators: false,
   poweredByHeader: false,
   async headers() {
     return [{

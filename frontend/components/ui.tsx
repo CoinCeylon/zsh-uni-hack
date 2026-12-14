@@ -11,7 +11,7 @@ export function LogoMark({ size, className, dark = false }: { size: number; clas
 }
 
 export function Brand() {
-  return <div className="brand"><span className="brand-mark"><LogoMark size={54} /></span><div>CyberShield<span>EXCHANGE</span></div></div>;
+  return <div className="brand"><span className="brand-mark"><LogoMark size={54} /></span><span>CyberShield</span></div>;
 }
 export function Badge({ value }: { value: string }) {
   return <span className={'badge ' + value.toLowerCase().replaceAll(' ', '-')}><i />{label(value)}</span>;
@@ -25,12 +25,18 @@ export function Loading() {
 export function ErrorNotice({ text }: { text: string }) {
   return <p className="error-notice" role="alert"><CircleAlert size={16} />{text}</p>;
 }
-export function Panel({ title, description, action, children }: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
-  return <section className="panel">
+export function Panel({ title, description, action, children, className = '' }: {
+  title: string; description?: string; action?: ReactNode; children: ReactNode; className?: string;
+}) {
+  return <section className={`panel ${className}`.trim()}>
     <div className="panel-heading"><div><h2>{title}</h2>{description && <p>{description}</p>}</div>{action}</div>
     {children}
   </section>;
 }
+export function TableRegion({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="table-wrap" tabIndex={0} role="region" aria-label={label}>{children}</div>;
+}
+
 export function Filter({ name, value, options, onChange, allLabel = 'All ' + name.toLowerCase() }: { name: string; allLabel?: string; value: string; options: readonly string[]; onChange: (value: string) => void }) {
   return <select className="filter" aria-label={name} value={value} onChange={(event) => onChange(event.target.value)}>
     <option value="">{allLabel}</option>{options.map((option) => <option key={option} value={option}>{label(option)}</option>)}

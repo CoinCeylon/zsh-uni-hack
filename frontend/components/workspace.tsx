@@ -1,6 +1,8 @@
 'use client';
 
-import { Activity, ArrowUpRight, Bell, ChevronDown, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, UserRound, UserRoundPlus } from 'lucide-react';
+import { Activity, ArrowUpRight, Bell, Database, FileClock, LayoutDashboard, LogOut, Menu, Plus, Radio, UserRound, UserRoundPlus } from 'lucide-react';
+import { AccountMenu } from './account-menu';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, message, post } from '../lib/api';
@@ -8,10 +10,11 @@ import type { Account, Warning, WorkspaceSummary } from '../lib/contracts';
 import { FirstPassword, SignInScreen } from './auth';
 import { AdminOnboarding } from './onboarding';
 import { Dashboard } from './dashboard';
+import { CompanionConnection, CompanionWizard, useCompanionSetup } from './companion-onboarding';
 import { readTracking, saveTracking, type Tracking } from '../lib/submission-tracking';
 import { LogEvent, ProfileForm } from './forms';
 import { ActivityView, CampaignDetail, IndicatorsView, ReceiptDetail, SubmissionDetail, SubmissionMonitor, WarningDetail, WarningsView, useResource } from './resources';
-import { Badge, Brand, ErrorNotice, Loading, dateTime } from './ui';
+import { Badge, Brand, ErrorNotice, Loading, TextAction, dateTime } from './ui';
 
 const navigation = [
   { view: 'dashboard', title: 'Overview', icon: LayoutDashboard },
@@ -39,7 +42,6 @@ const browserTracking = (demo: boolean) => {
 
 function useNotifications(account: Account, expired: () => void) {
   const [notifications, setNotifications] = useState<Warning[]>([]);
-  const [connected, setConnected] = useState(false);
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -49,7 +51,6 @@ function useNotifications(account: Account, expired: () => void) {
       try {
         const warnings = await api<Warning[]>('warnings', { signal: controller.signal });
         if (!active) return;
-        setConnected(true);
         const previous = known;
         if (previous && account.role === 'analyst') {
           const arrived = warnings.filter((warning) => !previous.has(warning.id));
@@ -58,7 +59,6 @@ function useNotifications(account: Account, expired: () => void) {
         known = new Set([...(known ?? []), ...warnings.map((warning) => warning.id)]);
       } catch (cause) {
         if (!active) return;
-        setConnected(false);
         if (cause instanceof ApiError && cause.status === 401) {
           expired();
           return;
@@ -69,7 +69,7 @@ function useNotifications(account: Account, expired: () => void) {
     void refresh();
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [account.role, account.username, expired]);
-  return { notifications, connected };
+  return notifications;
 }
 
 export function Workspace({ signIn = false }: { signIn?: boolean }) {
@@ -118,7 +118,7 @@ export function Workspace({ signIn = false }: { signIn?: boolean }) {
       return;
     }
     setAccount(user);
-    if (signIn) router.replace('/');
+    if (signIn) router.replace('/workspace');
   }
 
   async function signOut() {
@@ -129,9 +129,7 @@ export function Workspace({ signIn = false }: { signIn?: boolean }) {
 
   if (loading) return <main className="center-screen"><Loading /></main>;
   if (error) return <main className="center-screen"><ErrorNotice text={error} /><a href="/sign-in" className="primary-button">Open sign-in</a></main>;
-  if (!account) return <SignInScreen invitation={invitation} onSignedIn={signedIn} onDemo={async (role) => {
-    signedIn(await post<Account>('demo', { role }));
-  }} />;
+  if (!account) return <SignInScreen invitation={invitation} onSignedIn={signedIn} />;
   if (account.firstLogin) return <FirstPassword onSaved={signedIn} />;
   return <Shell key={account.username} account={account} onProfile={setAccount} onSignOut={signOut} onExpired={expire} />;
 }
@@ -155,7 +153,8 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
   const [unreadBoundary, setUnreadBoundary] = useState<string>();
   const [error, setError] = useState('');
   const admin = account.role === 'admin';
-  const { notifications, connected } = useNotifications(account, onExpired);
+  const companion = useCompanionSetup(!admin && !account.demo ? account.username : undefined, view === 'log');
+  const notifications = useNotifications(account, onExpired);
   const firstRead = notifications.findIndex((warning) => warning.id === unreadBoundary);
   const unread = firstRead === -1 ? notifications.length : firstRead;
 
@@ -190,7 +189,6 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
   const selectedToken = section === 'submission' ? tracking.find((item) => item.id === id)?.trackingToken ?? token : token;
   const current = [...navigation, ...adminNavigation].find((item) => item.view === section);
   const pageLabel = current?.title ?? ({ profile: 'Profile', warning: 'Warning detail', campaign: 'Campaign investigation', submission: 'Submission status', receipt: 'Receipt' }[section] || 'Overview');
-  const initials = account.displayName.split(/\s+/).slice(0, 2).map((name) => name[0]).join('').toUpperCase();
 
   function content() {
     if (section === 'warnings') return <WarningsView open={open} admin={admin} />;
@@ -198,11 +196,11 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
     if (section === 'campaign' && id) return <CampaignDetail id={id} open={open} token={token} />;
     if (section === 'receipt' && id) return <ReceiptDetail id={id} open={open} token={token} />;
     if (section === 'submission' && id) return <SubmissionDetail id={id} token={selectedToken} open={open} admin={admin} />;
-    if (!admin && section === 'log') return <LogEvent demoOrg={account.demo ? org : undefined} onAccepted={accepted} />;
+    if (!admin && section === 'log') return <LogEvent demoOrg={account.demo ? org : undefined} onAccepted={accepted}
+      companionStatus={companion.enrollment && <CompanionConnection enrollment={companion.enrollment}
+        paused={companion.isOpen} onSetup={companion.open} />} />;
     if (section === 'profile') return <ProfileForm account={account} onSaved={onProfile} />;
-    if (!admin && section === 'tracking') return <><header className="page-header"><div><h1>My submissions</h1><p>Anonymous tracking links saved in this browser.</p></div></header>
-      <section className="panel tracking-list">{tracking.length ? tracking.map((entry) => <button className="table-link" key={entry.id} onClick={() => open('submission/' + entry.id)}><FileClock size={17} /><code>{entry.id}</code><ArrowUpRight size={15} /></button>) :
-        <p className="panel-copy">There are no tracked submissions yet. <button className="text-action" onClick={() => open('log')}>Log an event <ArrowUpRight size={15} /></button></p>}</section></>;
+    if (!admin && section === 'tracking') return <TrackedSubmissions tracking={tracking} open={open} />;
     if (admin && section === 'indicators') return <IndicatorsView open={open} />;
     if (admin && section === 'submissions') return <SubmissionMonitor open={open} />;
     if (admin && section === 'activity') return <ActivityView open={open} />;
@@ -215,25 +213,30 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
     <button className={section === view ? 'nav-item active' : 'nav-item'} aria-current={section === view ? 'page' : undefined}
       type="button" key={view} onClick={() => open(view)}><Icon size={18} /><span>{title}</span>{section === view && <i />}</button>);
 
-  return <div className="workspace">
+  return <div className="workspace" data-role={account.role}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
     <aside className={menu ? 'sidebar is-open' : 'sidebar'}>
       <Brand />
 
-      {/* <div className="workspace-switch"><span className="workspace-icon"><LogoMark size={18} /></span><span><strong>Consortium workspace</strong><small>{admin ? 'Administrator' : account.sector}</small></span></div> */}
-      <nav aria-label="Workspace"><div className="nav-label">Workspace</div>{renderNav(admin ? navigation.filter(({ view }) => view !== 'log' && view !== 'tracking') : navigation)}
-        {admin && <><div className="nav-label">Administration</div>{renderNav(adminNavigation)}</>}</nav>
+      <nav aria-label="Workspace">
+        <div className="nav-label">{admin ? 'Threat intelligence' : account.sector}</div>
+        {renderNav(admin ? [...navigation.slice(0, 2), ...adminNavigation.slice(0, 1)] : navigation)}
+        {admin && <><div className="nav-label">Operations</div>{renderNav(adminNavigation.slice(1))}</>}
+      </nav>
       <div className="sidebar-bottom">
         {account.demo && !admin && <label className="demo-select">Demo organization<select value={org} onChange={(event) => setOrg(event.target.value as DemoOrg)}>{demoOrgs.map((name) => <option key={name}>{name}</option>)}</select></label>}
+        {companion.enrollment && <button type="button" className="auth-landing-link" onClick={companion.open}>Companion setup</button>}
+        <Link className="auth-landing-link" href="/">About CyberShield</Link>
       </div>
     </aside>
+    {companion.enrollment && companion.isOpen &&
+      <CompanionWizard enrolled={companion.enrollment.status === 'enrolled'} onClose={companion.close} />}
     {menu && <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setMenu(false)} />}
     <div className="main-shell">
       <header className="topbar">
         <div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}><Menu size={20} /></button>
-          <span>Workspace</span><b>/</b><strong>{pageLabel}</strong></div>
+          <span>{admin ? 'Administration' : 'Analyst workspace'}</span><b>/</b><strong>{pageLabel}</strong></div>
         <div className="top-actions">
-          <span className={'connection ' + (connected ? 'online' : '')}><i />{connected ? 'Feed connected' : 'Connecting feed'}</span>
           {!admin && <div className="menu-anchor"><button className="icon-button bell-button" aria-label="Notifications" aria-expanded={showNotifications} onClick={() => {
             setShowAccount(false); setShowNotifications(!showNotifications);
             if (!showNotifications && notifications.length) setUnreadBoundary(notifications[0].id);
@@ -241,17 +244,40 @@ function Shell({ account, onProfile, onSignOut, onExpired }: {
             {showNotifications && <div className="dropdown notification-list"><h3>Notifications</h3>
               {notifications.length ? notifications.map((warning) => <button key={warning.id} onClick={() => open('warning/' + warning.id)}><span>{warning.title}<small>{dateTime(warning.issuedAt)}</small></span><Badge value={warning.severity} /></button>)
                 : <p>No new warnings in this session.</p>}</div>}</div>}
-          <div className="menu-anchor"><button className="account-button" aria-label="Account menu" aria-expanded={showAccount} onClick={() => { setShowNotifications(false); setShowAccount(!showAccount); }}>
-            <span className="avatar">{initials}</span><span className="account-name">{account.displayName}<small>{admin ? 'Administrator' : 'Company analyst'}</small></span><ChevronDown size={15} /></button>
-            {showAccount && <div className="dropdown account-dropdown"><button onClick={() => open('profile')}><UserRound size={16} />Profile</button>
-              <button onClick={() => void onSignOut().catch((cause) => setError(message(cause)))}><LogOut size={16} />Sign out</button></div>}</div>
+          <AccountMenu account={account} expanded={showAccount} onToggle={() => { setShowNotifications(false); setShowAccount(!showAccount); }}>
+            <button onClick={() => open('profile')}><UserRound size={16} />Profile</button>
+            <button onClick={() => void onSignOut().catch((cause) => setError(message(cause)))}><LogOut size={16} />Sign out</button>
+          </AccountMenu>
         </div>
       </header>
       {!!unread && <span className="sr-only" aria-live="polite">{unread} new warning notifications</span>}
       <main id="main-content" tabIndex={-1} className="main-content">
         {error && <ErrorNotice text={error} />}
-        <div key={view}>{content()}</div>
+        <div className="workspace-view" key={view}>{content()}</div>
       </main>
     </div>
   </div>;
+}
+
+
+function TrackedSubmissions({ tracking, open }: { tracking: Tracking[]; open: (view: string) => void }) {
+  return <>
+    <header className="page-header workspace-heading">
+      <div><h1>My submissions</h1><p>Anonymous tracking links saved in this browser.</p></div>
+      {tracking.length > 0 && <button type="button" className="secondary-button" onClick={() => open('log')}><Plus size={17} /> Log event</button>}
+    </header>
+    {tracking.length ? <section className="submission-register" aria-label="Saved tracking links">
+      <div className="warning-inbox-heading"><h2>Saved tracking links</h2><p>{tracking.length} saved</p></div>
+      <ul>{tracking.map((entry) => <li key={entry.id}>
+        <button type="button" className="warning-record" onClick={() => open('submission/' + entry.id)}>
+          <span className="warning-record-title"><code>{entry.id}</code></span><span>Track submission</span><ArrowUpRight size={16} aria-hidden="true" />
+        </button>
+      </li>)}</ul>
+    </section> :
+      <section className="workspace-empty" aria-labelledby="submission-empty-title">
+        <h2 id="submission-empty-title">No submissions yet</h2>
+        <p>After you send an indicator, its tracking link appears here.</p>
+        <TextAction onClick={() => open('log')}>Log your first event</TextAction>
+      </section>}
+  </>;
 }

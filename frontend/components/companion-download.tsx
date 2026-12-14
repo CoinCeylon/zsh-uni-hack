@@ -11,7 +11,7 @@ function Command({ children }: { children: string }) {
   return <pre className="companion-command" tabIndex={0}><code>{children}</code></pre>;
 }
 
-export function CompanionDownload({ id }: { id: string }) {
+export function CompanionDownload({ id, compact = false }: { id: string; compact?: boolean }) {
   const selectId = useId();
   const { data, error } = useResource<ReleaseInfo>('companion');
   const [platform, setPlatform] = useState<CompanionPlatform | null>(() =>
@@ -25,29 +25,8 @@ export function CompanionDownload({ id }: { id: string }) {
   const windowsSetup = platform === 'windows-x64' ? companionWindowsSetupHref(origin) : undefined;
   const linuxFilename = data?.linuxFilename ?? '';
 
-  return <section id={id} aria-label="CyberShield Companion installation" className="companion-download">
-    <div>
-      <label htmlFor={selectId}>Operating system and processor</label>
-      <select id={selectId} value={platform ?? ''} onChange={(event) => {
-        const value = event.target.value;
-        setPlatform(isCompanionPlatform(value) ? value : null);
-      }}>
-        <option value="">Choose your workstation</option>
-        {Object.entries(companionPlatforms).map(([value, label]) => (
-          <option key={value} value={value}>{label}</option>
-        ))}
-      </select>
-    </div>
-
-    {(!platform || mac) && <p>On a Mac, open Apple menu → About This Mac. Choose Apple silicon if it shows an Apple chip, or Intel if it shows an Intel processor.</p>}
-    {error && <ErrorNotice text={error} />}
-    {!data && !error && <p role="status">Checking available installers…</p>}
-    {platform && data && !download && <p role="status">A {companionPlatforms[platform]} installer is not available from this CyberShield deployment.</p>}
-    {platform && download && <a className="primary-button" href={download}>
-      Download {companionPlatforms[platform]} installer
-    </a>}
-
-    {platform && download && <ol className="companion-steps">
+  const macHelp = (!platform || mac) && <p>On a Mac, open Apple menu → About This Mac. Choose Apple silicon if it shows an Apple chip, or Intel if it shows an Intel processor.</p>;
+  const guide = platform && download && <ol className="companion-steps">
         <li>
           <strong>Install and open the companion</strong>
           {linux ? <>
@@ -73,6 +52,38 @@ export function CompanionDownload({ id }: { id: string }) {
           <strong>Prepare Docker and enroll this workstation</strong>
           <p>The wizard checks Docker and downloads the Midnight image. Follow its Docker installation help if needed. When the wizard completes, return here, allow local access if prompted, and select <strong>Set up this device</strong>.</p>
         </li>
-    </ol>}
+    </ol>;
+
+  return <section id={id} aria-label="CyberShield Companion installation" className={compact ? 'companion-download is-compact' : 'companion-download'}>
+    <div>
+      <label htmlFor={selectId}>{compact ? 'Workstation' : 'Operating system and processor'}</label>
+      <select id={selectId} value={platform ?? ''} onChange={(event) => {
+        const value = event.target.value;
+        setPlatform(isCompanionPlatform(value) ? value : null);
+      }}>
+        <option value="">Choose your workstation</option>
+        {Object.entries(companionPlatforms).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
+    </div>
+
+    {!compact && macHelp}
+    {error && <ErrorNotice text={error} />}
+    {!data && !error && <p role="status">Checking available installers…</p>}
+    {platform && data && !download && <p role="status">{compact ? 'No installer is available for this workstation.' : 'A ' + companionPlatforms[platform] + ' installer is not available from this CyberShield deployment.'}</p>}
+    {platform && download && <a className="primary-button" href={download}>
+      Download {companionPlatforms[platform]} installer
+    </a>}
+
+    {compact && download && (windowsSetup || siteSetup) && <div className="installer-links">
+      {windowsSetup && <a href={windowsSetup}>Open Companion for this site</a>}
+      {siteSetup && <a href={siteSetup} download="CyberShield-site.cybershield">Download site configuration</a>}
+    </div>}
+    {compact ? (guide || macHelp) && <details className="setup-help">
+      <summary>Installation help</summary>
+      {macHelp}
+      {guide}
+    </details> : guide}
   </section>;
 }

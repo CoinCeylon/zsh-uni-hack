@@ -8,6 +8,7 @@ const start = element('start');
 const finish = element('finish');
 const progress = element('progress');
 const error = element('error');
+const steps = ['site-step', 'docker-step', 'finish-step'].map(element);
 let origin;
 let configured = false;
 let ready = false;
@@ -16,6 +17,12 @@ let busy = false;
 let recovering = false;
 
 function render() {
+  const currentStep = complete ? steps.length : !origin ? 0 : ready ? 2 : 1;
+  for (const [index, step] of steps.entries()) {
+    step.dataset.state = index < currentStep ? 'complete' : 'pending';
+    if (index === currentStep) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+  }
   element('origin').hidden = !origin;
   element('origin').textContent = origin ?? '';
   element('site-instructions').hidden = Boolean(origin);
@@ -25,7 +32,9 @@ function render() {
   guide.disabled = busy || complete;
   start.disabled = busy || complete;
   finish.disabled = busy || !origin || !ready || complete;
+  finish.hidden = complete;
   finish.textContent = recovering ? 'Retry member prover' : configured ? 'Finish setup' : 'Trust this site and finish';
+  element('finish-instructions').hidden = configured || complete;
   element('complete').hidden = !complete;
 }
 

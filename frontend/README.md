@@ -4,9 +4,9 @@
 
 ## Run the mock workspace
 
-Run `npm ci` and `npm run dev` from this directory, then open [localhost:3000](http://localhost:3000). The home page opens a synthetic analyst workspace. Choose **Sign out** to reach the sign-in page and use **Admin demo** to open the administrator workspace.
+Run `npm ci` and `npm run dev` from this directory, then open [localhost:3000](http://localhost:3000). Open [the workspace](http://localhost:3000/workspace) directly to start an analyst demo session with sample data. The public sign-in page is for account credentials.
 
-- Open **Request analyst access** from sign-in and submit sample organization details. Use **Admin demo → Consortium access** to approve the request, copy the first-login invitation, view users, and revoke analysts. Open the invitation in a separate browser profile to preserve the admin session while testing first login.
+- Open **Join with your organization** from sign-in and submit sample organization details. Use a signed-in administrator to review applications under **Consortium access**. The frontend integration suite exercises the same approval and first-login flow against the mock service.
 - To exercise the three-company scenario, select **Bank A**, then **Telco B**, and log each context's demo indicator with the same category and Healthcare target sector. Switch to **Hospital C** and watch the warning feed after both submissions publish. The selector changes only local demo input. The mock service delivers warnings according to the session's authorized scope.
 - Run `npm run lint`, `npm run typecheck`, and `npm run build` to validate the frontend. With the server running on port 3000, run `npm test` for the API integration suite. Set `TEST_BASE_URL` to test a different port.
 
@@ -14,7 +14,7 @@ The mock service uses process memory and resets on restart. Use sample data only
 
 ## Implementation and integration boundaries
 
-The [frontend build analysis](frontend_build_analysis.md) governs the implemented flows. Organizations request analyst access publicly. An administrator approves the request and issues a first-login invitation. The recipient changes the initial password before accessing the workspace. Anonymous intake sends the proof package independently of the account session. The Next.js route handler runs the mock APIs on the server. Browser code displays service-projected records, and the mock server owns authorization and simulated proof outcomes. Set `BACKEND_URL` on the Next.js server to route to the live backend.
+The [frontend build analysis](frontend_build_analysis.md) governs the implemented flows. Analysts apply to join with their organization. An administrator approves the request and issues a first-login invitation. The recipient changes the initial password before accessing the workspace. Anonymous intake sends the proof package independently of the account session. The Next.js route handler runs the mock APIs on the server. Browser code displays service-projected records, and the mock server owns authorization and simulated proof outcomes. Set `BACKEND_URL` on the Next.js server to route to the live backend.
 
 The frontend is a Next.js and Tailwind CSS workspace for consortium company analysts and platform administrators. The [root architecture](../README.md) places Cardano anchoring before campaign correlation and early-warning publication.
 
@@ -57,7 +57,7 @@ The frontend is a Next.js and Tailwind CSS workspace for consortium company anal
 
 | Endpoint | Frontend contract |
 | --- | --- |
-| `POST /api/join-requests` | Request analyst access without signing in. |
+| `POST /api/join-requests` | Submit an organization’s join application without signing in. |
 | `GET /api/admin/join-requests`, `POST /api/admin/join-requests/:id/approve` | List pending requests and approve an analyst invitation. |
 | `GET /api/admin/users`, `POST /api/admin/users/:username/revoke` | Inspect users and revoke analyst sessions and membership. |
 | `POST /api/account/midnight-enrollment`, `GET /api/midnight/membership` | Register the device's public commitment using an active analyst session, then sync the public membership snapshot independently. |
@@ -81,7 +81,7 @@ The frontend is a Next.js and Tailwind CSS workspace for consortium company anal
 
 ### Live Midnight submissions from a member device
 
-Analysts can open **Log event → Download CyberShield Companion** to select their platform and download the installer. On Windows, **Open companion for this site** passes the frontend origin directly to the first-run wizard. The site configuration file is available on every platform. The wizard checks local Docker and downloads the pinned Midnight image when needed. The app serves completed installers from the sibling `desktop/release` directory or the absolute path configured with `COMPANION_RELEASE_DIR`. `COMPANION_LINUX_APPIMAGE` can still point directly to a Linux AppImage. For an externally hosted installer, set the corresponding `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, or `COMPANION_MACOS_X64_URL` to its HTTPS download URL. The [CyberShield Companion deployment guide](../desktop/README.md) lists the expected filenames and native release checks. The standalone commands below remain available for local development.
+When live enrollment is available, approved analysts without an enrolled workstation see the Companion setup wizard on entry to the workspace. They can choose **Set up later** and reopen **Companion setup** from the sidebar. **Log event → Companion setup and troubleshooting** also provides installer instructions and a device check. On Windows, **Open companion for this site** passes the frontend origin directly to the first-run wizard. The site configuration file is available on every platform. The wizard checks local Docker and downloads the pinned Midnight image when needed. The app serves completed installers from the sibling `desktop/release` directory or the absolute path configured with `COMPANION_RELEASE_DIR`. `COMPANION_LINUX_APPIMAGE` can still point directly to a Linux AppImage. For an externally hosted installer, set the corresponding `COMPANION_LINUX_X64_URL`, `COMPANION_WINDOWS_X64_URL`, `COMPANION_MACOS_ARM64_URL`, or `COMPANION_MACOS_X64_URL` to its HTTPS download URL. The [CyberShield Companion deployment guide](../desktop/README.md) lists the expected filenames and native release checks. The standalone commands below remain available for local development.
 
 1. Configure the backend using the [live testnet setup](../README.md#run-the-full-live-testnet-flow). Set the frontend server's `BACKEND_URL` to that backend. For invitation email, set `CYBERSHIELD_PUBLIC_URL` to the HTTPS frontend URL and `INVITATION_MAIL_FROM` to the relay sender. The backend calls `/usr/sbin/sendmail`. If mail is unavailable, **Consortium access** displays an invitation the admin can deliver.
 2. On the analyst's device, build the matching Midnight SDK and run Midnight Proof Server 9.0.2 on loopback port 6300. Install backend dependencies. For standalone development, start the helper from the repository root on the device where the browser runs.
@@ -90,7 +90,7 @@ Analysts can open **Log event → Download CyberShield Companion** to select the
    npm run member-prover --prefix backend
    ```
 
-3. The analyst completes first login and selects **Log event → Set up this device**. The helper generates a random 32-byte secret and stores it under the current OS user's `~/.local/share/cybershield/member-secret` with file mode `0600`. The enrollment request sends only the public commitment. Setup is disabled once a device is enrolled for the account. The helper accepts `http://localhost:3000` and `http://127.0.0.1:3000` by default. For a frontend hosted elsewhere, set `MEMBER_PROVER_ORIGIN` to its exact origin, including its port where applicable. Grant local network access if the browser prompts for it.
+3. The analyst completes first login, opens Companion, and selects **Set up this device** in the setup wizard or under **Log event**. The helper generates a random 32-byte secret and stores it under the current OS user's `~/.local/share/cybershield/member-secret` with file mode `0600`. The enrollment request sends only the public commitment. Setup is disabled once a device is enrolled for the account. The helper accepts `http://localhost:3000` and `http://127.0.0.1:3000` by default. For a frontend hosted elsewhere, set `MEMBER_PROVER_ORIGIN` to its exact origin, including its port where applicable. Grant local network access if the browser prompts for it.
 4. Each live submission fetches the ordered public leaves and active root, then generates the proof on the device. Public membership fetches and anonymous intake omit account credentials. When delivery is uncertain, **Retry original submission** reuses the same payload and key while the Log event view stays open.
 
 The membership tree supports 16 device credentials. Midnight Preview confirms enrollment, revocation, and report submissions. The backend stores its membership projection in SQLite and checks that the confirmed commitment matches the report before continuing to Cardano settlement. See [API contracts](ApiEndPoints.md) for payloads and status codes.

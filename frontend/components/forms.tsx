@@ -1,13 +1,11 @@
 'use client';
-import { Download, Fingerprint, Send, UserRound } from 'lucide-react';
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { Send } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, message, mockProof, post } from '../lib/api';
 import { categories, indicatorTypes, sectors, type Account } from '../lib/contracts';
 import { detectionTimestamp, localDateTime } from '../lib/detection-time.mjs';
-import { checkLocalDevice, enrolledDeviceIssue, enrollMemberDevice, requestMemberProof, type EnrollmentStatus, type LocalDeviceStatus } from '../lib/member-proof';
+import { requestMemberProof } from '../lib/member-proof';
 import type { Tracking } from '../lib/submission-tracking';
-import { CompanionDownload } from './companion-download';
-import { useResource } from './resources';
 import { ErrorNotice, Panel, label } from './ui';
 
 type DemoOrg = 'Bank A' | 'Telco B' | 'Hospital C';
@@ -19,87 +17,11 @@ const examples: Record<DemoOrg, string> = {
   'Hospital C': 'hospital-login-verify[.]example',
 };
 
-function DeviceSetup({ disabled }: { disabled: boolean }) {
-  const { data, error } = useResource<EnrollmentStatus>('account/midnight-enrollment', undefined, 5000);
-  const [enrolled, setEnrolled] = useState<string>();
-  const [local, setLocal] = useState<LocalDeviceStatus>();
-  const [connectionError, setConnectionError] = useState('');
-  const [checkAttempt, setCheckAttempt] = useState(0);
-  const [settingUp, setSettingUp] = useState(false);
-  const [setupNotice, setSetupNotice] = useState('');
-  const [showDownload, setShowDownload] = useState(false);
-  const downloadsId = useId();
-
-  const status = data?.status;
-  useEffect(() => {
-    if (!status || status === 'unavailable') return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        const result = await checkLocalDevice(controller.signal);
-        if (!controller.signal.aborted) {
-          setLocal(result);
-          setConnectionError('');
-        }
-      } catch (cause) {
-        if (!controller.signal.aborted) {
-          setLocal(undefined);
-          setConnectionError(message(cause));
-        }
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refresh, 5000);
-      }
-    }
-    void refresh();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [status, enrolled, checkAttempt]);
-
-  async function setupDevice() {
-    if (enrolled || status !== 'available' || !local || settingUp) return;
-    setSettingUp(true);
-    setSetupNotice('');
-    try {
-      setEnrolled(await enrollMemberDevice());
-    } catch (cause) {
-      setSetupNotice(message(cause));
-    } finally {
-      setSettingUp(false);
-    }
-  }
-
-  const commitment = enrolled ?? (data?.status === 'enrolled' ? data.commitment : undefined);
-  const accountEnrolled = Boolean(enrolled || status === 'enrolled');
-  if (error) return <ErrorNotice text={error} />;
-  return <>
-    {status === 'unavailable' && <p role="status">Device enrollment is unavailable for this session. Sign in with an approved analyst account on a CyberShield deployment with live Midnight enrollment.</p>}
-    {!status && <p role="status">Checking device enrollment…</p>}
-    {commitment && <p role="status">{local
-      ? enrolledDeviceIssue(commitment, local) ?? 'This device is enrolled and the companion is ready.'
-      : 'A device is enrolled for this account. Start CyberShield Companion on the enrolled workstation to submit.'}</p>}
-    <div className="form-actions">
-      {status === 'available' && !accountEnrolled && <button type="button" className="secondary-button" disabled={disabled || settingUp || !local}
-        onClick={() => void setupDevice()}>
-        {settingUp ? 'Enrolling…' : 'Set up this device'}
-      </button>}
-      <button type="button" className="secondary-button" aria-expanded={showDownload} aria-controls={downloadsId}
-        onClick={() => setShowDownload((open) => !open)}>
-        <Download size={16} aria-hidden="true" /> Download CyberShield Companion
-      </button>
-    </div>
-    {showDownload && <CompanionDownload id={downloadsId} />}
-    {status && status !== 'unavailable' && !local && (connectionError ? <>
-      <ErrorNotice text={connectionError} />
-      <button type="button" className="secondary-button" onClick={() => {
-        setConnectionError('');
-        setCheckAttempt((attempt) => attempt + 1);
-      }}>Check companion again</button>
-    </> : <p role="status">Checking CyberShield Companion…</p>)}
-    {setupNotice && <ErrorNotice text={setupNotice} />}
-  </>;
-}
-
-export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepted: (result: Tracking) => void }) {
+export function LogEvent({ demoOrg, companionStatus, onAccepted }: {
+  demoOrg?: DemoOrg;
+  companionStatus?: ReactNode;
+  onAccepted: (result: Tracking) => void;
+}) {
   const [sample, setSample] = useState('');
   const [detection, setDetection] = useState({ date: '', time: '' });
   const [issues, setIssues] = useState<string[]>([]);
@@ -192,50 +114,48 @@ export function LogEvent({ demoOrg, onAccepted }: { demoOrg?: DemoOrg; onAccepte
 
   const invalid = (field: string) => issues.includes(field);
   return <>
-    <header className="page-header"><div><h1>Log event</h1><p>Submit a sanitized indicator to the consortium.</p></div></header>
-    <div className="form-layout">
-      <Panel title="Indicator details" description="Fields marked with * are required.">
-        <form className="standard-form" noValidate onSubmit={submit}>
-          {error && <ErrorNotice text={error} />}
-          {issues.length > 0 && <ErrorNotice text="Complete the highlighted required fields." />}
-          <div className="field-grid">
-            <label>Indicator type *<select name="type" defaultValue="domain" required aria-invalid={invalid('type')}>{indicatorTypes.map((item) => <option key={item} value={item}>{label(item)}</option>)}</select></label>
-            <label>Threat category *<select name="category" defaultValue="phishing" required aria-invalid={invalid('category')}>{categories.map((item) => <option key={item} value={item}>{label(item)}</option>)}</select></label>
-          </div>
-          <label>Sanitized indicator *<input name="value" placeholder="example[.]test" value={sample} onChange={(event) => setSample(event.target.value)} maxLength={512} required aria-invalid={invalid('value')} /></label>
-          <fieldset className="detection-fields" aria-describedby="detection-help">
-            <legend>Detected at *</legend>
-            <div className="detection-controls">
-              <label>Date<input name="detectionDate" type="date" value={detection.date} required aria-invalid={invalid('detectionDate')}
-                onChange={(event) => setDetection({ ...detection, date: event.target.value })} /></label>
-              <label>Time<input name="detectionTime" type="time" step={1} value={detection.time} required aria-invalid={invalid('detectionTime')}
-                onChange={(event) => setDetection({ ...detection, time: event.target.value })} /></label>
-              <button type="button" className="secondary-button" onClick={() => {
-                setDetection(localDateTime(new Date()));
-                setIssues((fields) => fields.filter((field) => field !== 'detectionDate' && field !== 'detectionTime'));
-                setError('');
-              }}>Now</button>
-            </div>
-            <p id="detection-help" className="small-muted">Type directly in the Time field or use its picker. Times are local.</p>
-          </fieldset>
+    <header className="page-header workspace-heading report-heading">
+      <div><h1>Log event</h1><p>Share a threat indicator with other security teams.</p></div>
+      {companionStatus}
+    </header>
+    <form className="standard-form report-form" noValidate onSubmit={submit}>
+      {error && <ErrorNotice text={error} />}
+      {issues.length > 0 && <ErrorNotice text="Complete the highlighted required fields." />}
+      <fieldset className="report-fields">
+        <legend>What did you observe?</legend>
+        <label className="report-indicator">Public threat indicator *<input name="value" placeholder="e.g. login[.]example" value={sample} onChange={(event) => setSample(event.target.value)} maxLength={512} required aria-invalid={invalid('value')} aria-describedby="indicator-help" /></label>
+        <p id="indicator-help" className="small-muted">Leave out internal addresses and personal data.</p>
+        <div className="field-grid">
+          <label>Indicator type *<select name="type" defaultValue="domain" required aria-invalid={invalid('type')}>{indicatorTypes.map((item) => <option key={item} value={item}>{label(item)}</option>)}</select></label>
+          <label>Threat category *<select name="category" defaultValue="phishing" required aria-invalid={invalid('category')}>{categories.map((item) => <option key={item} value={item}>{label(item)}</option>)}</select></label>
+        </div>
+      </fieldset>
+      <fieldset className="report-fields detection-fields" aria-describedby="detection-help">
+        <legend>When did you detect it?</legend>
+        <div className="detection-controls">
+          <label>Date *<input name="detectionDate" type="date" value={detection.date} required aria-invalid={invalid('detectionDate')}
+            onChange={(event) => setDetection({ ...detection, date: event.target.value })} /></label>
+          <label>Time *<input name="detectionTime" type="time" step={1} value={detection.time} required aria-invalid={invalid('detectionTime')}
+            onChange={(event) => setDetection({ ...detection, time: event.target.value })} /></label>
+          <button type="button" className="secondary-button" onClick={() => {
+            setDetection(localDateTime(new Date()));
+            setIssues((fields) => fields.filter((field) => field !== 'detectionDate' && field !== 'detectionTime'));
+            setError('');
+          }}>Now</button>
+        </div>
+        <p id="detection-help" className="small-muted">Use the local date and time of detection.</p>
+      </fieldset>
+      <fieldset className="report-fields">
+        <legend>Additional context <span>Optional</span></legend>
+        <div className="field-grid">
           <label>Target sector<select name="sector" defaultValue={demoOrg ? 'Healthcare' : ''}><option value="">No sector specified</option>{sectors.map((sector) => <option key={sector}>{sector}</option>)}</select></label>
           <label>MITRE ATT&CK techniques<input name="techniques" placeholder="T1566, T1078" /></label>
-          <div className="form-actions"><button className="primary-button" disabled={busy || Boolean(pending)}><Send size={16} />{busy ? 'Submitting…' : 'Submit indicator'}</button>
-          {pending && <button type="button" className="secondary-button" disabled={busy} onClick={() => void retry()}>Retry original submission</button>}
-          {demoOrg && <button type="button" className="secondary-button" onClick={() => setSample(examples[demoOrg])}>Use demo indicator</button>}</div>
-        </form>
-      </Panel>
-      <Panel title="Submission privacy" action={<span className="stat-icon teal"><Fingerprint size={20} /></span>}>
-        <div className="panel-copy">
-          <p>Use a public, defanged observable. Leave out internal addresses and customer or employee details.</p>
-          <p>The intake request uses a proof independently of your account. The service controls verification and what other users can see.</p>
-          {demoOrg ? <p role="status">You are using a demo account. Device enrollment requires an approved analyst account.</p> : <>
-            <p className="small-muted">In live mode, generate your proof with the Midnight member prover running on your device.</p>
-            <DeviceSetup disabled={busy} />
-          </>}
         </div>
-      </Panel>
-    </div>
+      </fieldset>
+      <div className="form-actions"><button className="primary-button" disabled={busy || Boolean(pending)}><Send size={16} />{busy ? 'Submitting…' : 'Submit indicator'}</button>
+      {pending && <button type="button" className="secondary-button" disabled={busy} onClick={() => void retry()}>Retry original submission</button>}
+      {demoOrg && <button type="button" className="secondary-button" onClick={() => setSample(examples[demoOrg])}>Use demo indicator</button>}</div>
+    </form>
   </>;
 }
 
@@ -259,8 +179,8 @@ export function ProfileForm({ account, onSaved }: { account: Account; onSaved: (
     }
   }
   return <>
-    <header className="page-header"><div><h1>Profile</h1><p>Manage your workspace identity and contact details.</p></div></header>
-    <Panel title="Account information" action={<span className="stat-icon teal"><UserRound size={20} /></span>}>
+    <header className={account.role === 'admin' ? 'page-header workspace-heading admin-heading' : 'page-header'}><div><h1>Profile</h1><p>Manage your workspace identity and contact details.</p></div></header>
+    <Panel title="Account information" className={account.role === 'admin' ? 'detail-panel admin-profile' : undefined}>
       <form className="standard-form narrow" onSubmit={save}>
         {error && <ErrorNotice text={error} />}{notice && <p role="status" className="success-notice">{notice}</p>}
         <label>Display name<input required name="displayName" defaultValue={account.displayName} maxLength={100} /></label>

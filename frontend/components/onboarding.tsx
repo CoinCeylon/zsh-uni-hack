@@ -1,12 +1,13 @@
 'use client';
 
-import { Search } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, message, post } from '../lib/api';
 import { sectors } from '../lib/contracts';
 import { filterUsers, userStatus, userStatuses } from '../lib/user-search';
-import { Badge, Brand, Empty, ErrorNotice, Filter, Panel } from './ui';
+import { Badge, Empty, ErrorNotice, Filter, Panel, TableRegion } from './ui';
+import { AccountLayout } from './account-layout';
 
 type JoinRequest = { id: string; organization: string; username: string; displayName: string; email: string; sector: string };
 type Member = { username: string; displayName: string; role: string; sector: string; revokedAt: string | null; enrolled: boolean };
@@ -31,22 +32,23 @@ export function JoinRequestForm() {
     }
   }
 
-  return <main className="center-screen"><div className="panel auth-card">
-    <Brand />
-    <h1>Request to join</h1>
-    {received ? <p role="status">Your request is pending review. If approved, you’ll receive a first-login invitation.</p> :
-      <form className="standard-form" onSubmit={submit}>
-        <p>Apply for analyst access with your organization’s details.</p>
+  return <AccountLayout title="Join with your organization" description="Share your organization’s details. An administrator will review your application.">
+    {received ? <p className="success-notice" role="status">Your application is pending review. If approved, you’ll receive a first-login invitation.</p> :
+      <form className="auth-form" onSubmit={submit}>
         {error && <ErrorNotice text={error} />}
-        <label>Organization<input name="organization" required minLength={2} maxLength={120} autoComplete="organization" /></label>
-        <label>Display name<input name="displayName" required maxLength={100} autoComplete="name" /></label>
-        <label>Username<input name="username" required minLength={3} maxLength={40} pattern="[a-zA-Z0-9._\-]+" autoComplete="username" /></label>
+        <div className="auth-field-row">
+          <label>Organization<input name="organization" required minLength={2} maxLength={120} autoComplete="organization" /></label>
+          <label>Sector<select name="sector">{sectors.map((sector) => <option key={sector}>{sector}</option>)}</select></label>
+        </div>
+        <div className="auth-field-row">
+          <label>Display name<input name="displayName" required maxLength={100} autoComplete="name" /></label>
+          <label>Username<input name="username" required minLength={3} maxLength={40} pattern="[a-zA-Z0-9._\-]+" autoComplete="username" /></label>
+        </div>
         <label>Work email<input name="email" type="email" required autoComplete="email" /></label>
-        <label>Sector<select name="sector">{sectors.map((sector) => <option key={sector}>{sector}</option>)}</select></label>
-        <button className="primary-button" disabled={busy}>{busy ? 'Sending…' : 'Send request'}</button>
+        <button className="primary-button auth-submit" disabled={busy}>{busy ? 'Sending…' : 'Send join request'} <ArrowRight size={16} /></button>
       </form>}
-    <Link href="/sign-in">Back to sign in</Link>
-  </div></main>;
+    <p className="auth-alternative"><Link href="/sign-in">Back to sign in</Link></p>
+  </AccountLayout>;
 }
 
 export function AdminOnboarding() {
@@ -131,37 +133,38 @@ export function AdminOnboarding() {
   }
 
   return <>
-    <header className="page-header"><div><h1>Consortium access</h1><p>Review analyst requests and manage existing accounts.</p></div></header>
+    <header className="page-header workspace-heading admin-heading"><div><h1>Consortium access</h1><p>Review new applications and manage analyst accounts.</p></div></header>
     {error && <ErrorNotice text={error} />}
     {notice && <p className="success-notice" role="status">{notice}</p>}
-    <Panel title="Pending join requests">
+    <Panel title="Pending join requests" className="record-section approval-section"
+      description={requests && `${requests.length} awaiting review`}>
       {!requests && !error && <p className="panel-copy">Loading requests…</p>}
       {requests?.length === 0 && <Empty text="No requests are waiting for review." />}
-      {!!requests?.length && <div className="table-wrap">
-        <table aria-label="Pending join requests">
-          <thead><tr><th>Organization</th><th>Applicant</th><th>Email</th><th>Sector</th><th>Actions</th></tr></thead>
-          <tbody>{requests.map((item) => <tr key={item.id}>
-            <td>{item.organization}</td>
-            <td><strong>{item.displayName}</strong><br />{item.username}</td>
-            <td>{item.email}</td>
-            <td>{item.sector}</td>
-            <td><button className="secondary-button" disabled={busy} onClick={() => void approve(item.id)}>Approve analyst</button></td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-      {invitation && <div className="panel-copy">
+      {!!requests?.length && <ul className="admin-approval-list" aria-label="Pending join requests">
+        {requests.map((item) => <li key={item.id}>
+          <div><strong>{item.organization}</strong><small>{item.sector}</small></div>
+          <div><strong>{item.displayName}</strong><small>{item.username}</small><small>{item.email}</small></div>
+          <button type="button" className="primary-button" disabled={busy} onClick={() => void approve(item.id)}>Approve analyst</button>
+        </li>)}
+      </ul>}
+      {invitation && <div className="panel-copy invitation-summary">
+        <h3>First-login invitation</h3>
         <p>{invitation.delivery === 'failed' ? 'Email delivery failed. Send the invitation manually.' : 'Email delivery is not configured. Send the invitation manually.'}</p>
-        <p>{invitation.email} · {invitation.username} · <code>{invitation.initialPassword}</code></p>
+        <dl className="details">
+          <dt>Recipient</dt><dd>{invitation.email}</dd>
+          <dt>Username</dt><dd>{invitation.username}</dd>
+          <dt>Initial password</dt><dd><code>{invitation.initialPassword}</code></dd>
+        </dl>
         <div className="form-actions">
           <a className="secondary-button" href={'/sign-in#invite=' + encodeURIComponent(invitation.invitation)} target="_blank" rel="noopener noreferrer">Open first-login link</a>
           <button className="secondary-button" onClick={() => void copyInvitation()}>Copy invitation</button>
         </div>
       </div>}
     </Panel>
-    <Panel title="User list">
-      <div className="filters">
-        <label className="search-field">
-          <Search size={16} aria-hidden="true" />
+    <Panel title="User list" className="record-section" description={members && `${matchingMembers?.length ?? 0} of ${members.length} accounts`}>
+      <div className="record-filters" role="group" aria-label="Filter user accounts">
+        <label className="search-field record-search">
+          <Search size={18} aria-hidden="true" />
           <input type="search" aria-label="Search users by name or username" placeholder="Search name or username" value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
         <Filter name="Sector" allLabel="All sectors" value={sector} onChange={setSector} options={memberSectors} />
@@ -170,7 +173,7 @@ export function AdminOnboarding() {
       {!members && !error && <p className="panel-copy">Loading users…</p>}
       {members?.length === 0 && <Empty text="No users found." />}
       {!!members?.length && matchingMembers?.length === 0 && <Empty text="No users match the current filters." />}
-      {!!matchingMembers?.length && <div className="table-wrap">
+      {!!matchingMembers?.length && <TableRegion label="Consortium users">
         <table aria-label="Consortium users">
           <thead><tr><th>User</th><th>Role</th><th>Sector</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>{matchingMembers.map((member) => <tr key={member.username}>
@@ -181,7 +184,7 @@ export function AdminOnboarding() {
             <td>{member.role === 'analyst' && !member.revokedAt && <button className="secondary-button" disabled={busy} onClick={() => void revoke(member.username)}>Revoke access</button>}</td>
           </tr>)}</tbody>
         </table>
-      </div>}
+      </TableRegion>}
     </Panel>
   </>;
 }
